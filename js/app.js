@@ -108,14 +108,27 @@ const App = (() => {
     $('btnPlay').onclick = onPlay;
     $('btnPass').onclick = onPass;
     $('btnHint').onclick = onHint;
-    $('btnSort').onclick = () => toggleSortMenu();
+    $('btnTools').onclick = () => toggleTools();
+    $('btnSort').onclick = () => {
+      toggleSortMenu();
+      toggleTools(false);
+    };
     $('sortMenu').onclick = e => {
       const b = e.target.closest('button');
       if (b) onSort(b.dataset.sort);
     };
-    $('btnCounter').onclick = () => setCounter(!st.settings.counter);
-    $('btnLog').onclick = showLog;
-    $('btnAuto').onclick = () => setAuto(!st.auto);
+    $('btnCounter').onclick = () => {
+      setCounter(!st.settings.counter);
+      toggleTools(false);
+    };
+    $('btnLog').onclick = () => {
+      toggleTools(false);
+      showLog();
+    };
+    $('btnAuto').onclick = () => {
+      setAuto(!st.auto);
+      toggleTools(false);
+    };
     $('btnAutoOff').onclick = () => setAuto(false);
     bindHand();
     document.addEventListener('keydown', onKey);
@@ -590,6 +603,7 @@ const App = (() => {
     const watchTip = () => UI.toast(`您已出完，下面是${nameOf(2)}的牌，只能看`, 'info');
     table.addEventListener('pointerdown', e => {
       pointerType = e.pointerType;
+      if (!e.target.closest('.tools')) toggleTools(false);
       if (!e.target.closest('#sortMenu, #btnSort')) toggleSortMenu(false);
       if (e.button === 0 && (e.target === table || e.target === hand) && !isReturn()) clearSel();
     });
@@ -651,6 +665,15 @@ const App = (() => {
   }
 
   /* ---------- 理牌 ---------- */
+
+  function toggleTools(show) {
+    const tools = $('btnTools').parentElement;
+    const on = show === undefined ? !tools.classList.contains('open') : show;
+    tools.classList.toggle('open', on);
+    $('btnTools').setAttribute('aria-expanded', on);
+    $('btnTools').querySelector('i').textContent = on ? '✕' : '🧰';
+    $('btnTools').querySelector('span').textContent = on ? '收起' : '工具';
+  }
 
   function toggleSortMenu(show) {
     const menu = $('sortMenu');

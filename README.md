@@ -4,7 +4,7 @@
 
 支持 **Android、Windows 和浏览器**，同一套规则与界面跨平台维护。
 
-> 当前版本：**1.1.0**　｜　[下载最新版安装包](https://github.com/qylybest/laoyao-guandan/releases/latest)　｜　[查看完整更新日志](CHANGELOG.md)
+> 当前版本：**1.1.1**　｜　[下载最新版安装包](https://github.com/qylybest/laoyao-guandan/releases/latest)　｜　[查看完整更新日志](CHANGELOG.md)
 
 ## 为什么做这个游戏
 
@@ -169,6 +169,7 @@ keyPassword=你的密码
 
 | 版本 | 日期 | 主要内容 |
 | --- | --- | --- |
+| 1.1.1 | 2026-11-29 | 优化手机横屏操作区，辅助工具可折叠并避让玩家信息 |
 | 1.1.0 | 2026-11-29 | 新增欢快的全局背景音乐及独立开关 |
 | 1.0.2 | 2026-11-29 | 优化桌面出牌的点数、花色和叠牌间距 |
 | 1.0.1 | 2026-11-29 | 修复 Android WebView 按钮失效和横屏区块遮挡 |

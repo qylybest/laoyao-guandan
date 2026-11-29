@@ -354,8 +354,8 @@ img { -webkit-user-drag: none; pointer-events: none; }
 .seat.partner { --ring: #47c75a; }
 .seat.me { --ring: #3d8bff; }
 .seat-top { top: .9rem; left: 50%; transform: translateX(-50%); }
-.seat-left { left: 1rem; top: 23%; }
-.seat-right { right: 1rem; top: 23%; flex-direction: row-reverse; }
+.seat-left { left: 1rem; top: max(23%, 10rem); }
+.seat-right { right: 1rem; top: max(23%, 10rem); flex-direction: row-reverse; }
 .seat-right .seat-info { align-items: flex-end; }
 .seat-me { left: 1rem; bottom: calc(var(--hand-h) + .9rem); }
 .seat-avatar {
@@ -584,6 +584,7 @@ img { -webkit-user-drag: none; pointer-events: none; }
 .tool-btn i { font-style: normal; font-size: 1.8rem; filter: drop-shadow(0 .1rem .1rem rgba(0, 0, 0, .3)); }
 .tool-btn.on { background: var(--glass), linear-gradient(180deg, #ffe680, #ffa21f); color: #5a2600; border-color: #fff; box-shadow: 0 .3rem 0 #c46a00; }
 .tool-btn:active { transform: scale(.94); }
+.tool-toggle { display: none; }
 .sort-menu {
   position: absolute; right: 1rem; bottom: calc(var(--hand-h) + 5.8rem); z-index: 30;
   display: none; grid-template-columns: repeat(2, 11rem); gap: .6rem; padding: .8rem;
@@ -819,6 +820,12 @@ img { -webkit-user-drag: none; pointer-events: none; }
   .set-row { padding: .25rem 0; }
   .seg button { height: 3.2rem; }
 }
+/* 窄而矮的手机横屏：玩家信息上移，中央操作带压缩，三层内容互不遮挡 */
+@media (max-width: 1100px) and (max-height: 500px) {
+  .actions { gap: 1rem; }
+  .act-btn { min-width: 8.5rem; height: 3.8rem; padding: 0 1.2rem; font-size: 1.85rem; }
+  .turn-tip { top: -2.1rem; font-size: 1.3rem; }
+}
 /* 窄屏（小手机横屏）：按钮和记牌器收窄 */
 @media (max-width: 720px) {
   .act-btn { min-width: 8.5rem; }
@@ -829,6 +836,16 @@ img { -webkit-user-drag: none; pointer-events: none; }
   .ins-title { font-size: 4rem; }
   .ins-side { padding-top: 4.3rem; }
   .ins-side .seal { width: 2.3rem; height: 2.3rem; font-size: .92rem; }
+}
+
+/* 触屏或窄屏设备默认收起辅助工具，避免常驻按钮遮住右侧玩家信息 */
+@media (max-width: 1100px), (hover: none) and (pointer: coarse) {
+  .tools > .tool-btn:not(.tool-toggle) { display: none; }
+  .tools > .tool-toggle,
+  .tools.open > .tool-btn { display: flex; }
+  .tools:not(.open) { right: calc(50% - 21rem); }
+  .tools > .tool-toggle { opacity: .88; }
+  .tools.open > .tool-toggle { opacity: 1; }
 }
 
 /* ============ 竖屏提示 ============ */
