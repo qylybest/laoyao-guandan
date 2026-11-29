@@ -10,7 +10,7 @@ const App = (() => {
   const rt = r => Cards.rankText(r);
 
   const st = {
-    settings: { name: '我', speed: 'normal', voice: true, sortMode: 'rank', counter: true },
+    settings: { name: '我', speed: 'normal', voice: true, music: true, sortMode: 'rank', counter: true },
     // win/lose 是整场比赛（打过 A）的胜负；rounds 是打完的局数，firsts 是我方拿到头游（赢）的局数
     stats: { win: 0, lose: 0, rounds: 0, firsts: 0 },
     match: null,
@@ -885,7 +885,8 @@ const App = (() => {
     const done = pauseWhile(UI.modal(`<h2>设置</h2>
       <div class="set-row"><span>我的名字</span><input class="name-input" id="setName" maxlength="6" value="${UI.escapeHTML(s.name)}"></div>
       <div class="set-row"><span>电脑出牌速度</span>${seg('speed', [['slow', '慢'], ['normal', '中'], ['fast', '快']])}</div>
-      <div class="set-row"><span>语音和音乐</span>${seg('voice', [[true, '开'], [false, '关']])}</div>
+      <div class="set-row"><span>语音和音效</span>${seg('voice', [[true, '开'], [false, '关']])}</div>
+      <div class="set-row"><span>背景音乐</span>${seg('music', [[true, '开'], [false, '关']])}</div>
       <div class="set-row"><span>理牌方式</span>${seg('sortMode', [['smart', '智能'], ['rank', '点数'], ['suit', '花色'], ['count', '张数']])}</div>
       <div class="set-row"><span>记牌器</span>${seg('counter', [[true, '开'], [false, '关']])}</div>${SIGN}`,
     [{ text: '保存', value: true }]));
@@ -897,8 +898,14 @@ const App = (() => {
     const on = key => box.querySelector(`.seg[data-key="${key}"] button.on`).dataset.v;
     const mode = on('sortMode');
     const modeChanged = mode !== s.sortMode;
-    Object.assign(st.settings, { name: $('setName').value.trim() || '我', speed: on('speed'), voice: on('voice') === 'true' });
+    Object.assign(st.settings, {
+      name: $('setName').value.trim() || '我',
+      speed: on('speed'),
+      voice: on('voice') === 'true',
+      music: on('music') === 'true',
+    });
     UI.setVoice(st.settings.voice);
+    UI.setMusic(st.settings.music);
     if (st.round && modeChanged) applySortMode(mode);
     else st.settings.sortMode = mode;
     setCounter(on('counter') === 'true');
@@ -914,6 +921,7 @@ const App = (() => {
     UI.init();
     load();
     UI.setVoice(st.settings.voice);
+    UI.setMusic(st.settings.music);
     $('btnCounter').classList.toggle('on', st.settings.counter);
     bind();
     renderLobby();

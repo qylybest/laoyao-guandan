@@ -9,6 +9,7 @@ const UI = (() => {
   const AVATARS = ['me', 'xiaoli', 'laowang', 'laozhang'].map(n => `img/avatar-${n}.jpg`);
   const NAMES = ['我', '小李', '老王', '老张'];
   let voiceOn = true;
+  let musicOn = true;
   let voice = null;
 
   function init() {
@@ -28,11 +29,7 @@ const UI = (() => {
       speechSynthesis.onvoiceschanged = pick;
     }
     // 浏览器要求先有一次点击才能出声
-    document.addEventListener('pointerdown', () => {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!actx && AC) actx = new AC();
-      if (actx && actx.state === 'suspended') actx.resume();
-    });
+    document.addEventListener('pointerdown', unlockAudio);
   }
 
   function show(screen) {
@@ -267,6 +264,88 @@ const UI = (() => {
 
   // 炸弹音效：用 Web Audio 现场合成一声"轰"，不需要音频文件
   let actx = null;
+  let musicGain = null;
+  let musicTimer = 0;
+  let musicNext = 0;
+
+  // 轻柔的五声音阶背景音乐。程序合成，不引入版权不明的音频文件，也不增加安装包体积。
+  // 每次提前排好一轮，AudioContext 在页面退到后台时会暂停，回来后从下一轮自然接上。
+  const MUSIC_STEP = .3;
+  const MUSIC_MELODY = [
+    72, 76, 79, 76, 74, 72, 69, 0, 72, 74, 76, 79, 81, 79, 76, 0,
+    79, 81, 84, 81, 79, 76, 74, 0, 72, 74, 76, 72, 69, 67, 69, 72,
+  ];
+  const MUSIC_BASS = [48, 55, 57, 55, 53, 57, 55, 48];
+
+  function unlockAudio() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!actx && AC) actx = new AC();
+    if (!actx) return;
+    if (actx.state === 'suspended') actx.resume();
+    if (musicOn) startMusic();
+  }
+
+  function musicNote(midi, at, dur, vol, type) {
+    const o = actx.createOscillator();
+    const g = actx.createGain();
+    o.type = type;
+    o.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+    g.gain.setValueAtTime(.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + .06);
+    g.gain.setValueAtTime(vol, at + dur * .62);
+    g.gain.exponentialRampToValueAtTime(.0001, at + dur);
+    o.connect(g).connect(musicGain);
+    o.start(at);
+    o.stop(at + dur + .02);
+  }
+
+  function scheduleMusic() {
+    musicTimer = 0;
+    if (!musicOn || !actx || !musicGain) return;
+    if (actx.state !== 'running') {
+      musicTimer = setTimeout(scheduleMusic, 1000);
+      return;
+    }
+    const start = Math.max(actx.currentTime + .08, musicNext);
+    MUSIC_MELODY.forEach((midi, i) => {
+      if (midi) musicNote(midi, start + i * MUSIC_STEP, MUSIC_STEP * .82, .11, 'triangle');
+      if (i % 4 === 0) musicNote(MUSIC_BASS[i / 4], start + i * MUSIC_STEP, MUSIC_STEP * 2.7, .075, 'sine');
+      if (midi && i % 8 === 4) musicNote(midi + 12, start + i * MUSIC_STEP, MUSIC_STEP * .55, .035, 'sine');
+    });
+    musicNext = start + MUSIC_MELODY.length * MUSIC_STEP;
+    musicTimer = setTimeout(scheduleMusic, Math.max(1000, (musicNext - actx.currentTime - 1) * 1000));
+  }
+
+  function startMusic() {
+    if (!musicOn || !actx || musicTimer || musicGain) return;
+    musicGain = actx.createGain();
+    musicGain.gain.value = .13;
+    musicGain.connect(actx.destination);
+    musicNext = 0;
+    scheduleMusic();
+  }
+
+  function stopMusic() {
+    clearTimeout(musicTimer);
+    musicTimer = 0;
+    musicNext = 0;
+    if (!musicGain || !actx) return;
+    const gain = musicGain;
+    musicGain = null;
+    gain.gain.cancelScheduledValues(actx.currentTime);
+    gain.gain.setTargetAtTime(0, actx.currentTime, .04);
+    setTimeout(() => quietly(() => gain.disconnect()), 300);
+  }
+
+  function setMusic(on) {
+    musicOn = on;
+    if (!on) return stopMusic();
+    if (actx) {
+      if (actx.state === 'suspended') actx.resume();
+      startMusic();
+    }
+  }
+
   function boom(big) {
     if (!voiceOn || !actx) return;
     const t = actx.currentTime;
@@ -343,6 +422,13 @@ const UI = (() => {
   function tune(win) {
     if (!voiceOn || !actx) return;
     if (actx.state === 'suspended') actx.resume();
+    if (musicGain) {
+      musicGain.gain.setTargetAtTime(.035, actx.currentTime, .05);
+      const gain = musicGain;
+      setTimeout(() => {
+        if (musicOn && musicGain === gain) gain.gain.setTargetAtTime(.13, actx.currentTime, .2);
+      }, 4200);
+    }
     const t0 = actx.currentTime + 0.05;
     for (const part of TUNES[win ? 'win' : 'lose']) {
       const attack = part.attack || 0.01;
@@ -529,6 +615,6 @@ const UI = (() => {
   return {
     NAMES, FACES, AVATARS, init, show, sleep, cardEl, renderHand, markHand, setupSeats, updateSeat, setTurn, markTribute,
     renderHud, renderPlayed, revealHand, clearPlayed, renderCounter, bubble, effect,
-    showActions, hideActions, banner, toast, modal, closeModal, setVoice, speak, speechDone, playSpeech, playTune, knock, escapeHTML, el,
+    showActions, hideActions, banner, toast, modal, closeModal, setVoice, setMusic, speak, speechDone, playSpeech, playTune, knock, escapeHTML, el,
   };
 })();
