@@ -13,18 +13,16 @@ const OBFUSCATE = ['cards.js', 'ai.js', 'game.js', 'sorter.js', 'ui.js', 'app.js
 const COPY_JS = ['voice-clips.js'];
 
 // renameGlobals 关掉：Engine / UI / Cards 等跨文件全局名要保持不变，否则文件之间对不上。
-// 不开 controlFlowFlattening：电脑思考有时间上限，保留执行速度，靠改名 + 字符串数组达到不可读。
+// Android 7 随附的旧版 WebView 无法稳定执行字符串数组解码和算式改写，保留变量改名与压缩即可。
 const options = {
   compact: true,
   controlFlowFlattening: false,
   deadCodeInjection: false,
-  stringArray: true,
-  stringArrayEncoding: ['base64'],
-  stringArrayThreshold: 0.75,
+  stringArray: false,
   identifierNamesGenerator: 'mangled',
   renameGlobals: false,
-  numbersToExpressions: true,
-  simplify: true,
+  numbersToExpressions: false,
+  simplify: false,
   splitStrings: false,
   selfDefending: false,
   transformObjectKeys: false,
