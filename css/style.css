@@ -446,10 +446,22 @@ img { -webkit-user-drag: none; pointer-events: none; }
 .played-right { right: 19rem; top: 22%; align-items: flex-end; }
 .played-me { left: 50%; transform: translateX(-50%); bottom: calc(var(--hand-h) + 1.2rem); }
 .played-cards { display: flex; }
-.played-cards .card { --cw: 3.9rem; --ch: 5.4rem; margin-left: -2rem; animation: pop .25s ease-out; }
+.played-cards .card { --cw: 3.9rem; --ch: 5.4rem; margin-left: -1.65rem; animation: pop .25s ease-out; }
 .played-cards .card:first-child { margin-left: 0; }
-/* 一手出 7 张以上只会是炸弹，点数都一样，叠紧些免得压到旁边的出牌区 */
-.played-cards:not(.reveal):has(.card:nth-child(7)) .card + .card { margin-left: calc(var(--cw) * -.64); }
+/* 出牌区横向叠牌时，角标改成点数在上、花色在下；既保留老人需要的大字，也不会被下一张牌盖住 */
+.played-cards .cc-top {
+  left: calc(var(--cw) * .1); top: calc(var(--cw) * .07);
+  flex-direction: column; align-items: center; gap: 0; line-height: .8;
+}
+.played-cards .cc-rank {
+  font-family: Arial, sans-serif; font-size: calc(var(--cw) * .43); font-weight: 800; letter-spacing: -.04em;
+}
+.played-cards .cc-rank.ten { font-size: calc(var(--cw) * .36); letter-spacing: -.09em; }
+.played-cards .cc-suit { font-size: calc(var(--cw) * .3); }
+.played-cards .cc-big { font-size: calc(var(--cw) * .68); }
+.played-cards .card.joker .cc-top { align-items: flex-start; }
+/* 一手出 7 张以上只会是炸弹，可以略紧，但仍给竖排花色留出空间 */
+.played-cards:not(.reveal):has(.card:nth-child(7)) .card + .card { margin-left: calc(var(--cw) * -.56); }
 .played-cards.reveal .card { --cw: 3.2rem; --ch: 4.4rem; margin-left: -2.1rem; }
 .played-cards.reveal .card:first-child { margin-left: 0; }
 @keyframes pop { from { transform: scale(.6) translateY(1rem); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -801,7 +813,7 @@ img { -webkit-user-drag: none; pointer-events: none; }
 
 /* 矮屏（手机横屏）：出牌区的牌小一点，免得和手牌、按钮挤在一起 */
 @media (max-height: 500px) {
-  .played-cards .card { --cw: 3.4rem; --ch: 4.7rem; margin-left: -1.7rem; }
+  .played-cards .card { --cw: 3.4rem; --ch: 4.7rem; margin-left: -1.25rem; }
   .modal-box { padding-top: 1rem; }
   .m-buttons { margin-top: .6rem; padding-top: .6rem; }
   .set-row { padding: .25rem 0; }
