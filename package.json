@@ -1,0 +1,64 @@
+{
+  "name": "laoyao-guandan",
+  "version": "1.0.0",
+  "description": "老姚掼蛋 · 单机掼蛋游戏（姚苏洋为老爸研发）",
+  "author": "姚苏洋",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "electron/main.js",
+  "scripts": {
+    "build:web": "node scripts/build-web.mjs",
+    "build:win": "npm run build:web && electron-builder --win nsis portable --x64",
+    "cap:add": "npx cap add android",
+    "cap:sync": "npm run build:web && npx cap sync android",
+    "build:android": "npm run cap:sync && cd android && ./gradlew assembleRelease"
+  },
+  "build": {
+    "appId": "com.laoyao.guandan",
+    "productName": "老姚掼蛋",
+    "asar": true,
+    "directories": {
+      "output": "release/windows"
+    },
+    "files": [
+      "electron/**/*",
+      "dist-web/**/*"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "${productName}-${version}-${arch}-安装版.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "老姚掼蛋"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-${arch}-免安装版.${ext}"
+    }
+  },
+  "devDependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "javascript-obfuscator": "^5.11.0"
+  }
+}

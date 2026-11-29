@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#12807f" />
+  <meta name="author" content="姚苏洋" />
+  <meta name="description" content="老姚掼蛋：姚苏洋为老爸老姚研发的单机掼蛋" />
+  <meta name="apple-mobile-web-app-title" content="老姚掼蛋" />
+  <title>老姚掼蛋 · 姚苏洋 为老爸研发</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='3' y='3' width='58' height='58' rx='10' fill='%23c8262c'/%3E%3Crect x='8' y='8' width='48' height='48' rx='6' fill='none' stroke='%23fff3e6' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-size='34' font-weight='700' text-anchor='middle' fill='%23fff3e6' font-family='Songti SC,STSong,SimSun,serif'%3E%E5%A7%9A%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/fonts.css" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div id="app">
+
+  <!-- 大厅 -->
+  <section id="lobby" class="screen active">
+    <header class="lobby-top">
+      <button class="profile" id="btnProfile">
+        <span class="avatar-box"><img src="img/avatar-me.jpg" alt=""></span>
+        <span class="profile-info">
+          <span class="profile-name"><b id="lobbyName">玩家</b><i class="edit">✎</i></span>
+          <span class="profile-sub" id="lobbyRounds">共打 0 局 · 赢 0 局</span>
+          <span class="profile-sub" id="lobbyStats">整场比赛 胜 0 场 · 负 0 场</span>
+        </span>
+      </button>
+      <div class="notice"><span class="notice-icon">📢</span><span id="lobbyNotice">三位电脑高手陪您打牌 · 新增一键理牌、记牌器、托管、出牌记录</span></div>
+    </header>
+
+    <div class="emblem-wrap">
+      <div class="emblem"><div class="emblem-gem"><span>掼</span></div></div>
+      <div class="emblem-base">
+        <div class="emblem-stars" id="lobbyStars">★★★</div>
+        <div class="emblem-title" id="lobbyTitle">掼蛋新手</div>
+        <div class="emblem-hint" id="lobbyHint"></div>
+      </div>
+    </div>
+
+    <button class="inscription" id="btnAbout" title="关于老姚掼蛋">
+      <span class="ins-title">老姚掼蛋</span>
+      <span class="ins-side"><span class="ins-by">姚苏洋 为老爸研发</span><span class="seal">姚苏<br>洋印</span></span>
+    </button>
+
+    <div class="mode-panel">
+      <button class="mode-card" id="btnClassic">
+        <span class="mode-art">
+          <span class="mode-fan"><i>A<b>♥</b></i><i>K<b>♠</b></i><i>Q<b>♦</b></i></span>
+          <img class="mode-face f2" src="img/avatar-laowang.jpg" alt="">
+          <img class="mode-face f3" src="img/avatar-laozhang.jpg" alt="">
+          <img class="mode-face f1" src="img/avatar-xiaoli.jpg" alt="">
+          <img class="mode-face f0" src="img/avatar-me.jpg" alt="">
+        </span>
+        <span class="mode-name"><i>经典</i></span>
+      </button>
+      <div class="mode-side">
+        <button class="side-card side-rules" id="btnRules"><span class="side-icon">📖</span><span class="side-name"><i>游戏规则</i></span></button>
+        <button class="side-card side-set" id="btnSettings"><span class="side-icon">⚙️</span><span class="side-name"><i>设置</i></span></button>
+      </div>
+    </div>
+
+    <div class="lobby-bottom">
+      <div class="progress-tip" id="progressTip">我方打 2　对方打 2</div>
+      <button class="restart-btn" id="btnRestart" hidden>↺ 重新开始</button>
+    </div>
+
+    <button class="quick-start" id="btnQuick">
+      <span class="qs-main" id="btnQuickText">快速开始</span>
+      <span class="qs-sub">经典 · 单机</span>
+    </button>
+  </section>
+
+  <!-- 牌桌 -->
+  <section id="table" class="screen">
+    <div class="felt"></div>
+
+    <div class="hud">
+      <div class="level-box">
+        <div class="level-now">本局打 <b id="hudLevel">2</b></div>
+        <div class="level-teams">
+          <span class="team-us">我方 <b id="hudUs">2</b></span>
+          <span class="team-them">对方 <b id="hudThem">2</b></span>
+        </div>
+        <div class="wild-tip">万能牌 <span class="wild-card" id="hudWild">♥2</span></div>
+      </div>
+      <div class="counter" id="counter" title="记牌器：另外三家手里还剩几张"></div>
+      <div class="hud-buttons">
+        <button class="hud-btn" id="btnTableRules">规则</button>
+        <button class="hud-btn" id="btnTableSettings">设置</button>
+        <button class="hud-btn exit" id="btnExit">退出</button>
+      </div>
+    </div>
+
+    <div class="seat seat-top" id="seat2"></div>
+    <div class="seat seat-left" id="seat3"></div>
+    <div class="seat seat-right" id="seat1"></div>
+    <div class="seat seat-me" id="seat0"></div>
+
+    <div class="played played-top" id="played2"></div>
+    <div class="played played-left" id="played3"></div>
+    <div class="played played-right" id="played1"></div>
+    <div class="played played-me" id="played0"></div>
+
+    <div class="banner" id="banner"></div>
+
+    <div class="actions" id="actions">
+      <div class="turn-tip" id="turnTip">轮到您出牌</div>
+      <button class="act-btn act-pass" id="btnPass">不出</button>
+      <button class="act-btn act-hint" id="btnHint">提示</button>
+      <button class="act-btn act-play" id="btnPlay">出牌</button>
+    </div>
+
+    <div class="auto-bar" id="autoBar">🤖 托管中，电脑替您出牌<button id="btnAutoOff">取消托管</button></div>
+
+    <div class="tools">
+      <button class="tool-btn" id="btnSort"><i>🃏</i>理牌</button>
+      <button class="tool-btn" id="btnCounter"><i>🧮</i>记牌器</button>
+      <button class="tool-btn" id="btnLog"><i>📜</i>记录</button>
+      <button class="tool-btn" id="btnAuto"><i>🤖</i>托管</button>
+    </div>
+    <div class="sort-menu" id="sortMenu">
+      <button data-sort="smart">智能理牌<small>炸弹、顺子单独一列</small></button>
+      <button data-sort="rank">按点数<small>同样的牌放一列</small></button>
+      <button data-sort="suit">按花色<small>方便找同花顺</small></button>
+      <button data-sort="count">按张数<small>张数多的放前面</small></button>
+      <button data-sort="lock">选中理成一列<small>先点选几张牌</small></button>
+      <button data-sort="reset">还原<small>取消所有理好的列</small></button>
+    </div>
+
+    <div class="hand" id="hand"></div>
+    <div class="toast" id="toast"></div>
+  </section>
+
+  <div class="modal" id="modal"><div class="modal-box" id="modalBox"></div></div>
+
+  <div class="rotate-tip" id="rotateTip">
+    <div class="rotate-icon">📱</div>
+    <p>请把手机横过来玩</p>
+    <small>横屏后牌更大、更好看</small>
+  </div>
+</div>
+
+<script src="js/cards.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/game.js"></script>
+<script src="js/sorter.js"></script>
+<script src="js/voice-clips.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
