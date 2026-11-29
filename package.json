@@ -3,7 +3,7 @@
   "version": "1.1.0",
   "description": "老姚掼蛋 · 单机掼蛋游戏（姚苏洋为老爸研发）",
   "author": "姚苏洋",
-  "license": "UNLICENSED",
+  "license": "GPL-3.0-only",
   "private": true,
   "main": "electron/main.js",
   "scripts": {
