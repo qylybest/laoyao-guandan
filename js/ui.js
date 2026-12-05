@@ -250,16 +250,37 @@ const UI = (() => {
       });
   }
 
+  // 关键牌型全屏特效：文案 + 震屏 + Canvas 粒子 + 合成音效（可随「语音和音效」关闭）
   function effect(text, kind) {
+    const pattern = { type: kind === 'plane' ? 'plate' : kind, len: kind === 'bomb' ? 4 : 0 };
+    if (kind === 'jokerbomb' || kind === 'bomb' || kind === 'sflush' || kind === 'plane' ||
+        kind === 'tube' || kind === 'straight' || kind === 'fullhouse' || kind === 'plate') {
+      quietly(() => FX.celebrate(el.table, kind === 'plane' ? { type: 'plate' } : pattern, actx, voiceOn));
+      return;
+    }
+    // 兜底：未知 kind 仍显示大字
     const fx = document.createElement('div');
-    fx.className = `fx ${kind}`;
+    fx.className = `fx-title fx-${kind || 'bomb'}`;
     fx.textContent = text;
     el.table.appendChild(fx);
-    el.table.classList.remove('shake');
+    el.table.classList.remove('shake', 'shake-hard', 'shake-soft');
     void el.table.offsetWidth;
     el.table.classList.add('shake');
     setTimeout(() => fx.remove(), 1400);
-    quietly(() => boom(kind !== 'bomb'));
+  }
+
+  function celebrate(pattern) {
+    if (!pattern || !FX.shouldCelebrate(pattern)) return false;
+    // 炸弹类音效偏响，短暂压低背景音乐，避免盖住特效
+    if (voiceOn && musicGain && actx && Cards.isBomb(pattern)) {
+      musicGain.gain.setTargetAtTime(.04, actx.currentTime, .03);
+      const gain = musicGain;
+      setTimeout(() => {
+        if (musicOn && musicGain === gain) gain.gain.setTargetAtTime(.13, actx.currentTime, .18);
+      }, 900);
+    }
+    quietly(() => FX.celebrate(el.table, pattern, actx, voiceOn));
+    return true;
   }
 
   // 炸弹音效：用 Web Audio 现场合成一声"轰"，不需要音频文件
@@ -344,25 +365,6 @@ const UI = (() => {
       if (actx.state === 'suspended') actx.resume();
       startMusic();
     }
-  }
-
-  function boom(big) {
-    if (!voiceOn || !actx) return;
-    const t = actx.currentTime;
-    const len = big ? 1.2 : 0.7;
-    const buf = actx.createBuffer(1, Math.floor(actx.sampleRate * len), actx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
-    const src = actx.createBufferSource();
-    src.buffer = buf;
-    const lp = actx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(big ? 900 : 600, t);
-    lp.frequency.exponentialRampToValueAtTime(60, t + len);
-    const g = actx.createGain();
-    g.gain.value = 0.9;
-    src.connect(lp).connect(g).connect(actx.destination);
-    src.start(t);
   }
 
   // 过牌音效：指节在木桌上叩两下，第二下轻些、落点稍偏所以音高略低。
@@ -614,7 +616,7 @@ const UI = (() => {
 
   return {
     NAMES, FACES, AVATARS, init, show, sleep, cardEl, renderHand, markHand, setupSeats, updateSeat, setTurn, markTribute,
-    renderHud, renderPlayed, revealHand, clearPlayed, renderCounter, bubble, effect,
+    renderHud, renderPlayed, revealHand, clearPlayed, renderCounter, bubble, effect, celebrate,
     showActions, hideActions, banner, toast, modal, closeModal, setVoice, setMusic, speak, speechDone, playSpeech, playTune, knock, escapeHTML, el,
   };
 })();

@@ -9,7 +9,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'dist-web');
 
 // voice-clips.js 是 base64 音频，混淆只会让体积翻倍，原样复制
-const OBFUSCATE = ['cards.js', 'ai.js', 'game.js', 'sorter.js', 'ui.js', 'app.js'];
+const OBFUSCATE = ['cards.js', 'ai.js', 'game.js', 'sorter.js', 'fx.js', 'ui.js', 'app.js'];
 const COPY_JS = ['voice-clips.js'];
 
 // renameGlobals 关掉：Engine / UI / Cards 等跨文件全局名要保持不变，否则文件之间对不上。

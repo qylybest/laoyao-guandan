@@ -292,7 +292,7 @@ const App = (() => {
         st.log.push({ trick: st.trickNo, p, cards: act.cards, pattern });
         UI.renderPlayed(p, { cards: act.cards, pattern }, r.level);
         UI.speak(UI.playSpeech(pattern, act.cards, r.level));
-        if (Cards.isBomb(pattern)) celebrateBomb(p, pattern);
+        if (FX.shouldCelebrate(pattern)) celebrateCombo(p, pattern);
         if (p === HUMAN || (p === 2 && r.out[HUMAN])) drawHand();
         refreshSeats();
         const left = r.hands[p].length;
@@ -348,12 +348,22 @@ const App = (() => {
     return Engine.settle(m, r);
   }
 
-  function celebrateBomb(p, pattern) {
-    const text = pattern.type === 'jokerbomb' ? '天王炸！' : pattern.type === 'sflush' ? '同花顺！'
-      : pattern.len >= 6 ? `${pattern.len}张炸弹！` : '炸弹！';
-    UI.effect(text, pattern.type);
-    if (p === HUMAN) chat(2, ['好炸！', '漂亮！', '炸得好！'], 0.7);
-    else chat(p, ['炸！', '看我的！', '不好意思，炸了'], 0.5);
+  function celebrateCombo(p, pattern) {
+    UI.celebrate(pattern);
+    if (Cards.isBomb(pattern)) {
+      if (p === HUMAN) chat(2, ['好炸！', '漂亮！', '炸得好！'], 0.7);
+      else chat(p, ['炸！', '看我的！', '不好意思，炸了'], 0.5);
+      return;
+    }
+    const lines = {
+      plate: ['钢板来了！', '连上了！', '漂亮！'],
+      tube: ['三连对！', '顺起来了！', '好牌！'],
+      straight: ['顺子！', '一路通！', '漂亮！'],
+      fullhouse: ['三带二！', '配合好！'],
+    }[pattern.type];
+    if (!lines) return;
+    if (p === HUMAN) chat(2, lines, 0.45);
+    else chat(p, lines, 0.35);
   }
 
   // 电脑偶尔说句话，像真人一样
@@ -872,8 +882,8 @@ const App = (() => {
         <li>三带二：三张一样的带一对，如 77788</li>
         <li>顺子：正好 5 张连着的牌，如 34567</li>
         <li>三连对：3 个连着的对子，如 334455</li>
-        <li>钢板：2 个连着的三张，如 333444</li>
-        <li>炸弹：4 张或更多一样的牌；5 张同花色的顺子（同花顺）也是炸弹</li>
+        <li>钢板：2 个连着的三张，如 333444（打出时有飞机式特效）</li>
+        <li>炸弹：4 张或更多一样的牌；5 张同花色的顺子（同花顺）也是炸弹；关键牌型带全屏特效和音效</li>
         <li>天王炸：4 张大小王，最大</li>
       </ul>
       <h3>四、比大小</h3>
