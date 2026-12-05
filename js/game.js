@@ -166,27 +166,34 @@ const Engine = (() => {
   }
 
   // 结算：返回名次、升级数、是否打过 A
-  function settle(match, round) {
+  // 这一局的名次和升级，不改动 match：结算之前就要知道这一局是不是打过 A 了
+  function outcome(match, round) {
     const order = round.order.slice();
     for (let p = 0; p < 4; p++) if (!order.includes(p)) order.push(p);
     const first = order[0];
     const W = teamOf(first);
     const matePos = order.indexOf(partnerOf(first));
     const up = matePos === 1 ? 3 : matePos === 2 ? 2 : 1;
-    const before = match.levels.slice();
     const gameOver = match.levels[W] === 14 && match.levelTeam === W && up === 3;
-    if (!gameOver) match.levels[W] = Math.min(14, match.levels[W] + up);
+    return { order, winnerTeam: W, up, gameOver };
+  }
+
+  function settle(match, round) {
+    const res = outcome(match, round);
+    const W = res.winnerTeam;
+    const before = match.levels.slice();
+    if (!res.gameOver) match.levels[W] = Math.min(14, match.levels[W] + res.up);
     match.levelTeam = W;
-    match.lastOrder = order;
+    match.lastOrder = res.order;
     match.roundNo++;
-    return { order, winnerTeam: W, up, before, after: match.levels.slice(), gameOver };
+    return { ...res, before, after: match.levels.slice() };
   }
 
   return {
     teamOf, partnerOf, PLACE_NAME,
     newMatch, roundLevel, createRound, sortHand,
     planTribute, doTribute, canReturn, doReturn,
-    viewFor, validate, play, pass, isRoundOver, advance, settle,
+    viewFor, validate, play, pass, isRoundOver, advance, outcome, settle,
   };
 })();
 
