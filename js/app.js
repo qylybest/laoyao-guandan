@@ -10,7 +10,7 @@ const App = (() => {
   const rt = r => Cards.rankText(r);
 
   const st = {
-    settings: { name: '我', speed: 'normal', voice: true, music: true, sortMode: 'rank', counter: true },
+    settings: { name: '我', speed: 'normal', voice: true, music: true, fx: true, sortMode: 'rank', counter: true },
     // win/lose 是整场比赛（打过 A）的胜负；rounds 是打完的局数，firsts 是我方拿到头游（赢）的局数
     stats: { win: 0, lose: 0, rounds: 0, firsts: 0 },
     match: null,
@@ -292,7 +292,7 @@ const App = (() => {
         st.log.push({ trick: st.trickNo, p, cards: act.cards, pattern });
         UI.renderPlayed(p, { cards: act.cards, pattern }, r.level);
         UI.speak(UI.playSpeech(pattern, act.cards, r.level));
-        if (FX.shouldCelebrate(pattern)) celebrateCombo(p, pattern);
+        const fxMs = celebrateCombo(p, pattern);
         if (p === HUMAN || (p === 2 && r.out[HUMAN])) drawHand();
         refreshSeats();
         const left = r.hands[p].length;
@@ -310,6 +310,11 @@ const App = (() => {
           else chat(p, ['我先走一步啦', '出完啦！'], 0.9);
           // 这一手打完整局就结束了：名次直接看结算框，不再多停一下
           if (Engine.isRoundOver(r)) break;
+          // 最后一手带了牌型特效：等特效放得差不多再报"出完了"，横幅和特效大字不叠在一起
+          if (fxMs) {
+            await wait(fxMs - 300);
+            if (!alive()) return null;
+          }
           await UI.banner(`${nameOf(p)} 出完了！<small>${place}</small>`, 1400);
           if (!alive()) return null;
         }
@@ -348,22 +353,26 @@ const App = (() => {
     return Engine.settle(m, r);
   }
 
+  // 电脑打出好牌自己吆喝一声；您打出来时对家夸一句
+  const COMBO_CHAT = {
+    plate: ['钢板起飞！', '看我的钢板'],
+    tube: ['三连对走一个', '连对来了'],
+    straight: ['顺子走一个', '顺起来了'],
+  };
+  // 返回特效画面要占用多久（毫秒）
   function celebrateCombo(p, pattern) {
-    UI.celebrate(pattern);
+    const ms = UI.celebrate(p, pattern);
     if (Cards.isBomb(pattern)) {
       if (p === HUMAN) chat(2, ['好炸！', '漂亮！', '炸得好！'], 0.7);
       else chat(p, ['炸！', '看我的！', '不好意思，炸了'], 0.5);
-      return;
+    } else {
+      const lines = COMBO_CHAT[pattern.type];
+      if (lines) {
+        if (p === HUMAN) chat(2, ['漂亮！', '好牌！'], 0.3);
+        else chat(p, lines, 0.3);
+      }
     }
-    const lines = {
-      plate: ['钢板来了！', '连上了！', '漂亮！'],
-      tube: ['三连对！', '顺起来了！', '好牌！'],
-      straight: ['顺子！', '一路通！', '漂亮！'],
-      fullhouse: ['三带二！', '配合好！'],
-    }[pattern.type];
-    if (!lines) return;
-    if (p === HUMAN) chat(2, lines, 0.45);
-    else chat(p, lines, 0.35);
+    return ms;
   }
 
   // 电脑偶尔说句话，像真人一样
@@ -882,8 +891,8 @@ const App = (() => {
         <li>三带二：三张一样的带一对，如 77788</li>
         <li>顺子：正好 5 张连着的牌，如 34567</li>
         <li>三连对：3 个连着的对子，如 334455</li>
-        <li>钢板：2 个连着的三张，如 333444（打出时有飞机式特效）</li>
-        <li>炸弹：4 张或更多一样的牌；5 张同花色的顺子（同花顺）也是炸弹；关键牌型带全屏特效和音效</li>
+        <li>钢板（也叫飞机）：2 个连着的三张，如 333444</li>
+        <li>炸弹：4 张或更多一样的牌；5 张同花色的顺子（同花顺）也是炸弹</li>
         <li>天王炸：4 张大小王，最大</li>
       </ul>
       <h3>四、比大小</h3>
@@ -906,6 +915,7 @@ const App = (() => {
         <li><b>理牌</b>：智能理牌把炸弹、同花顺、顺子等单独放一列；也可以按点数、花色、张数排，或把选中的牌理成一列</li>
         <li><b>记牌器</b>：显示另外三家手里每种牌还剩几张，出完的会变灰</li>
         <li><b>托管</b>：电脑替您出牌，随时可以取消；<b>记录</b>：查看这一局每一轮谁出了什么</li>
+        <li>打出炸弹、天王炸、同花顺、钢板、三连对、顺子时有专属特效和音效；不想看特效，可以在「设置」里关掉<b>「牌型特效」</b></li>
         <li>您先出完以后，下方会亮出<b>对家的牌</b>，可以看队友怎么打</li>
       </ul>
     </div>`, [{ text: '知道了', value: true }]));
@@ -920,6 +930,7 @@ const App = (() => {
       <div class="set-row"><span>电脑出牌速度</span>${seg('speed', [['slow', '慢'], ['normal', '中'], ['fast', '快']])}</div>
       <div class="set-row"><span>语音和音效</span>${seg('voice', [[true, '开'], [false, '关']])}</div>
       <div class="set-row"><span>背景音乐</span>${seg('music', [[true, '开'], [false, '关']])}</div>
+      <div class="set-row"><span>牌型特效</span>${seg('fx', [[true, '开'], [false, '关']])}</div>
       <div class="set-row"><span>理牌方式</span>${seg('sortMode', [['smart', '智能'], ['rank', '点数'], ['suit', '花色'], ['count', '张数']])}</div>
       <div class="set-row"><span>记牌器</span>${seg('counter', [[true, '开'], [false, '关']])}</div>${SIGN}`,
     [{ text: '保存', value: true }]));
@@ -936,9 +947,11 @@ const App = (() => {
       speed: on('speed'),
       voice: on('voice') === 'true',
       music: on('music') === 'true',
+      fx: on('fx') === 'true',
     });
     UI.setVoice(st.settings.voice);
     UI.setMusic(st.settings.music);
+    UI.setFx(st.settings.fx);
     if (st.round && modeChanged) applySortMode(mode);
     else st.settings.sortMode = mode;
     setCounter(on('counter') === 'true');
@@ -955,6 +968,7 @@ const App = (() => {
     load();
     UI.setVoice(st.settings.voice);
     UI.setMusic(st.settings.music);
+    UI.setFx(st.settings.fx);
     $('btnCounter').classList.toggle('on', st.settings.counter);
     bind();
     renderLobby();

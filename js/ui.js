@@ -250,40 +250,25 @@ const UI = (() => {
       });
   }
 
-  // 关键牌型全屏特效：文案 + 震屏 + Canvas 粒子 + 合成音效（可随「语音和音效」关闭）
-  function effect(text, kind) {
-    const pattern = { type: kind === 'plane' ? 'plate' : kind, len: kind === 'bomb' ? 4 : 0 };
-    if (kind === 'jokerbomb' || kind === 'bomb' || kind === 'sflush' || kind === 'plane' ||
-        kind === 'tube' || kind === 'straight' || kind === 'fullhouse' || kind === 'plate') {
-      quietly(() => FX.celebrate(el.table, kind === 'plane' ? { type: 'plate' } : pattern, actx, voiceOn));
-      return;
-    }
-    // 兜底：未知 kind 仍显示大字
-    const fx = document.createElement('div');
-    fx.className = `fx-title fx-${kind || 'bomb'}`;
-    fx.textContent = text;
-    el.table.appendChild(fx);
-    el.table.classList.remove('shake', 'shake-hard', 'shake-soft');
-    void el.table.offsetWidth;
-    el.table.classList.add('shake');
-    setTimeout(() => fx.remove(), 1400);
+  // 关键牌型的画面和音效在 fx.js。画面跟「牌型特效」开关，声音跟「语音和音效」开关
+  let fxOn = true;
+  function setFx(on) {
+    fxOn = on;
+    if (!on) FX.clear();
   }
 
-  function celebrate(pattern) {
-    if (!pattern || !FX.shouldCelebrate(pattern)) return false;
-    // 炸弹类音效偏响，短暂压低背景音乐，避免盖住特效
-    if (voiceOn && musicGain && actx && Cards.isBomb(pattern)) {
-      musicGain.gain.setTargetAtTime(.04, actx.currentTime, .03);
-      const gain = musicGain;
-      setTimeout(() => {
-        if (musicOn && musicGain === gain) gain.gain.setTargetAtTime(.13, actx.currentTime, .18);
-      }, 900);
+  // 返回画面要占用多久（毫秒），没有特效时是 0
+  function celebrate(p, pattern) {
+    if (!FX.kind(pattern)) return 0;
+    if (fxOn) quietly(() => FX.show(el.table, pattern, el.played[p]));
+    if (voiceOn && actx) {
+      if (FX.loud(pattern)) duckMusic(FX.length(pattern));
+      quietly(() => FX.sound(actx, pattern));
     }
-    quietly(() => FX.celebrate(el.table, pattern, actx, voiceOn));
-    return true;
+    return fxOn ? FX.length(pattern) : 0;
   }
 
-  // 炸弹音效：用 Web Audio 现场合成一声"轰"，不需要音频文件
+  // 音效、录音和背景音乐共用一个 AudioContext，第一次点击时创建
   let actx = null;
   let musicGain = null;
   let musicTimer = 0;
@@ -367,6 +352,20 @@ const UI = (() => {
     }
   }
 
+  // 特效声、结算音乐响的时候压低背景音乐；几段叠在一起时，等最后一段放完才恢复
+  let duckUntil = 0;
+  let duckTimer = 0;
+  function duckMusic(ms) {
+    if (!musicGain) return;
+    const gain = musicGain;
+    gain.gain.setTargetAtTime(.035, actx.currentTime, .05);
+    duckUntil = Math.max(duckUntil, Date.now() + ms);
+    clearTimeout(duckTimer);
+    duckTimer = setTimeout(() => {
+      if (musicOn && musicGain === gain) gain.gain.setTargetAtTime(.13, actx.currentTime, .2);
+    }, duckUntil - Date.now());
+  }
+
   // 过牌音效：指节在木桌上叩两下，第二下轻些、落点稍偏所以音高略低。
   // 木桌的共振频率固定、20 毫秒左右就衰减下去；音高往下滑或者低频拖长，听起来就成了敲鼓
   function knockKnock() {
@@ -424,13 +423,7 @@ const UI = (() => {
   function tune(win) {
     if (!voiceOn || !actx) return;
     if (actx.state === 'suspended') actx.resume();
-    if (musicGain) {
-      musicGain.gain.setTargetAtTime(.035, actx.currentTime, .05);
-      const gain = musicGain;
-      setTimeout(() => {
-        if (musicOn && musicGain === gain) gain.gain.setTargetAtTime(.13, actx.currentTime, .2);
-      }, 4200);
-    }
+    duckMusic(4200);
     const t0 = actx.currentTime + 0.05;
     for (const part of TUNES[win ? 'win' : 'lose']) {
       const attack = part.attack || 0.01;
@@ -616,7 +609,7 @@ const UI = (() => {
 
   return {
     NAMES, FACES, AVATARS, init, show, sleep, cardEl, renderHand, markHand, setupSeats, updateSeat, setTurn, markTribute,
-    renderHud, renderPlayed, revealHand, clearPlayed, renderCounter, bubble, effect, celebrate,
-    showActions, hideActions, banner, toast, modal, closeModal, setVoice, setMusic, speak, speechDone, playSpeech, playTune, knock, escapeHTML, el,
+    renderHud, renderPlayed, revealHand, clearPlayed, renderCounter, bubble, celebrate,
+    showActions, hideActions, banner, toast, modal, closeModal, setVoice, setFx, setMusic, speak, speechDone, playSpeech, playTune, knock, escapeHTML, el,
   };
 })();
