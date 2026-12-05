@@ -28,17 +28,18 @@
           <span class="profile-sub" id="lobbyStats">整场比赛 胜 0 场 · 负 0 场</span>
         </span>
       </button>
-      <div class="notice"><span class="notice-icon">📢</span><span id="lobbyNotice">三位电脑高手陪您打牌 · 新增炸弹、钢板、顺子等牌型专属特效和音效</span></div>
+      <div class="notice"><span class="notice-icon ico ico-speaker"></span><span id="lobbyNotice">三位电脑高手陪您打牌 · 新增掼蛋分段位和过 A 庆祝仪式</span></div>
     </header>
 
-    <div class="emblem-wrap">
-      <div class="emblem"><div class="emblem-gem"><span>掼</span></div></div>
-      <div class="emblem-base">
-        <div class="emblem-stars" id="lobbyStars">★★★</div>
-        <div class="emblem-title" id="lobbyTitle">掼蛋新手</div>
-        <div class="emblem-hint" id="lobbyHint"></div>
-      </div>
-    </div>
+    <button class="emblem-wrap" id="btnRank" title="掼蛋分怎么算">
+      <span class="emblem"><span class="emblem-gem"><span>掼</span></span></span>
+      <span class="emblem-base">
+        <span class="emblem-score" id="lobbyScore">掼蛋分 1350</span>
+        <span class="emblem-title" id="lobbyTitle">掼蛋新手</span>
+        <span class="emblem-hint" id="lobbyHint"></span>
+        <span class="emblem-peak" id="lobbyPeak"></span>
+      </span>
+    </button>
 
     <button class="inscription" id="btnAbout" title="关于老姚掼蛋">
       <span class="ins-title">老姚掼蛋</span>
@@ -57,8 +58,8 @@
         <span class="mode-name"><i>经典</i></span>
       </button>
       <div class="mode-side">
-        <button class="side-card side-rules" id="btnRules"><span class="side-icon">📖</span><span class="side-name"><i>游戏规则</i></span></button>
-        <button class="side-card side-set" id="btnSettings"><span class="side-icon">⚙️</span><span class="side-name"><i>设置</i></span></button>
+        <button class="side-card side-rules" id="btnRules"><span class="side-icon"><i class="ico ico-book"></i></span><span class="side-name"><i>游戏规则</i></span></button>
+        <button class="side-card side-set" id="btnSettings"><span class="side-icon"><i class="ico ico-gear"></i></span><span class="side-name"><i>设置</i></span></button>
       </div>
     </div>
 
@@ -113,14 +114,15 @@
       <button class="act-btn act-play" id="btnPlay">出牌</button>
     </div>
 
-    <div class="auto-bar" id="autoBar">🤖 托管中，电脑替您出牌<button id="btnAutoOff">取消托管</button></div>
+    <div class="auto-bar" id="autoBar"><i class="ico ico-robot"></i>托管中，电脑替您出牌<button id="btnAutoOff">取消托管</button></div>
+    <button class="m-btn review-back" id="btnReviewBack">回到结算</button>
 
     <div class="tools">
-      <button class="tool-btn" id="btnSort"><i>🃏</i>理牌</button>
-      <button class="tool-btn" id="btnCounter"><i>🧮</i>记牌器</button>
-      <button class="tool-btn" id="btnLog"><i>📜</i>记录</button>
-      <button class="tool-btn" id="btnAuto"><i>🤖</i>托管</button>
-      <button class="tool-btn tool-toggle" id="btnTools" aria-expanded="false"><i>🧰</i><span>工具</span></button>
+      <button class="tool-btn" id="btnSort"><i class="ico ico-joker"></i>理牌</button>
+      <button class="tool-btn" id="btnCounter"><i class="ico ico-abacus"></i>记牌器</button>
+      <button class="tool-btn" id="btnLog"><i class="ico ico-scroll"></i>记录</button>
+      <button class="tool-btn" id="btnAuto"><i class="ico ico-robot"></i>托管</button>
+      <button class="tool-btn tool-toggle" id="btnTools" aria-expanded="false"><i class="ico ico-toolbox"></i><span>工具</span></button>
     </div>
     <div class="sort-menu" id="sortMenu">
       <button data-sort="smart">智能理牌<small>炸弹、顺子单独一列</small></button>
@@ -138,7 +140,7 @@
   <div class="modal" id="modal"><div class="modal-box" id="modalBox"></div></div>
 
   <div class="rotate-tip" id="rotateTip">
-    <div class="rotate-icon">📱</div>
+    <div class="rotate-icon"><i class="ico ico-phone"></i></div>
     <p>请把手机横过来玩</p>
     <small>横屏后牌更大、更好看</small>
   </div>

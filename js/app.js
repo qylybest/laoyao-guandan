@@ -10,8 +10,9 @@ const App = (() => {
   const rt = r => Cards.rankText(r);
 
   const st = {
-    settings: { name: '我', speed: 'normal', voice: true, music: true, fx: true, sortMode: 'rank', counter: true },
-    // win/lose 是整场比赛（打过 A）的胜负；rounds 是打完的局数，firsts 是我方拿到头游（赢）的局数
+    settings: { name: '我', speed: 'normal', voice: true, music: true, fx: true, sortMode: 'rank', counter: false },
+    // win/lose 是整场比赛（打过 A）的胜负；rounds 是打完的局数，firsts 是我方拿到头游（赢）的局数。
+    // 掼蛋分的 score 分数、tier 段位、peak 到过的最高段位、guard 升段后还剩几局不掉段，在 load() 里补上
     stats: { win: 0, lose: 0, rounds: 0, firsts: 0 },
     match: null,
     round: null,
@@ -29,14 +30,22 @@ const App = (() => {
     try {
       const d = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
       Object.assign(st.settings, d.settings || {});
+      // 旧版默认开着记牌器，没有 ver 的存档里的“开”多半是默认值：升级后先关一次，之后按自己的选择
+      if (!d.ver) st.settings.counter = false;
       Object.assign(st.stats, d.stats || {});
       st.match = d.match || null;
     } catch (e) { /* 本地存储不可用时照常游戏 */ }
+    // 1.3.0 起用掼蛋分代替星级：老存档按原来的称号折算到那一段的中间，更新后不掉段
+    const s = st.stats;
+    if (s.score == null) {
+      const i = oldTier(s.firsts);
+      Object.assign(s, { score: 1350 + i * 100, tier: i, peak: i, guard: 0 });
+    }
   }
 
   function save() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({ settings: st.settings, stats: st.stats, match: st.match }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ ver: 2, settings: st.settings, stats: st.stats, match: st.match }));
     } catch (e) { /* 忽略 */ }
   }
 
@@ -49,30 +58,51 @@ const App = (() => {
 
   /* ---------- 大厅 ---------- */
 
-  // 称号按赢的局数升级：每个称号 3 颗星，每颗星要赢 per 局；3 颗星集满后再赢 per 局升下一个称号
-  const TITLES = [['掼蛋新手', 1], ['掼蛋能手', 2], ['掼蛋高手', 3], ['掼蛋大师', 5], ['掼蛋宗师', 8]];
-  function rankOf(wins) {
-    let left = wins;
-    let i = 0;
-    while (i + 1 < TITLES.length && left >= TITLES[i][1] * 4) left -= TITLES[i++][1] * 4;
-    const [title, per] = TITLES[i];
-    const stars = Math.min(3, Math.floor(left / per));
-    const next = TITLES[i + 1];
-    let hint = '已是最高称号';
-    if (stars < 3) hint = `再赢 ${per * (stars + 1) - left} 局得一颗星`;
-    else if (next) hint = `再赢 ${per * 4 - left} 局升为${next[0]}`;
-    return { i, title, stars, hint };
+  // 掼蛋分：每局按本队结果（占七成）和自己的名次（占三成）打分，和水平固定 1500 分的电脑比预期。
+  // 分数越高，同样的结果涨得越少、扣得越多，打多了就停在真实水平附近；赢了至少涨 1 分，输了至少扣 1 分
+  const TITLES = ['掼蛋新手', '掼蛋能手', '掼蛋高手', '掼蛋大师', '掼蛋宗师'];
+  const LINE = [-Infinity, 1400, 1500, 1600, 1700];
+  const tierOf = score => LINE.filter(v => score >= v).length - 1;
+  const signed = n => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+  function rate(res) {
+    const s = st.stats;
+    const us = res.winnerTeam === 0;
+    const team = us ? [0.6, 0.8, 1][res.up - 1] : [0.4, 0.2, 0][res.up - 1];
+    const mine = (3 - res.order.indexOf(HUMAN)) / 3;
+    const expect = 1 / (1 + 10 ** ((1500 - s.score) / 400));
+    const raw = Math.round(24 * (0.7 * team + 0.3 * mine - expect));
+    const delta = us ? Math.max(1, raw) : Math.min(-1, raw);
+    const was = s.tier;
+    s.score += delta;
+    // 升段后 5 局内不掉段；输了、并且比段位线低 30 分以上才掉段，一次只掉一段
+    if (tierOf(s.score) > s.tier) {
+      s.tier++;
+      s.guard = 5;
+    } else if (s.guard > 0) s.guard--;
+    else if (delta < 0 && tierOf(s.score + 30) < s.tier) s.tier--;
+    s.peak = Math.max(s.peak, s.tier);
+    return { delta, was };
   }
-  const starText = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+  // 1.2.1 及以前的称号按赢的局数升：新手赢 4 局升能手，之后每段要再赢 8、12、20 局
+  function oldTier(wins) {
+    let i = 0;
+    for (const need of [4, 8, 12, 20]) {
+      if (wins < need) break;
+      wins -= need;
+      i++;
+    }
+    return i;
+  }
 
   function renderLobby() {
     $('lobbyName').textContent = st.settings.name;
     $('lobbyRounds').textContent = `共打 ${st.stats.rounds} 局 · 赢 ${st.stats.firsts} 局`;
     $('lobbyStats').textContent = `整场比赛 胜 ${st.stats.win} 场 · 负 ${st.stats.lose} 场`;
-    const rank = rankOf(st.stats.firsts);
-    $('lobbyStars').textContent = starText(rank.stars);
-    $('lobbyTitle').textContent = rank.title;
-    $('lobbyHint').textContent = rank.hint;
+    const s = st.stats;
+    $('lobbyScore').textContent = `掼蛋分 ${s.score}`;
+    $('lobbyTitle').textContent = TITLES[s.tier];
+    $('lobbyHint').textContent = s.tier < 4 ? `再涨 ${LINE[s.tier + 1] - s.score} 分升为${TITLES[s.tier + 1]}` : '已是最高段位';
+    $('lobbyPeak').textContent = s.peak > s.tier ? `最高到过${TITLES[s.peak].replace('掼蛋', '')}` : '';
     const m = st.match;
     $('progressTip').textContent = m
       ? `比赛进行中：我方打 ${rt(m.levels[0])}　对方打 ${rt(m.levels[1])}`
@@ -104,6 +134,7 @@ const App = (() => {
     $('btnTableSettings').onclick = showSettings;
     $('btnProfile').onclick = showSettings;
     $('btnAbout').onclick = showAbout;
+    $('btnRank').onclick = showRank;
     $('btnExit').onclick = confirmExit;
     $('btnPlay').onclick = onPlay;
     $('btnPass').onclick = onPass;
@@ -193,7 +224,9 @@ const App = (() => {
     for (;;) {
       const res = await playRound(token);
       if (token !== st.token || !res) return;
-      const before = rankOf(st.stats.firsts);
+      const m = st.match;
+      const rated = res.auto ? null : rate(res);
+      record(m, res, rated);
       st.stats.rounds++;
       if (res.winnerTeam === 0) st.stats.firsts++;
       if (res.gameOver) {
@@ -202,11 +235,22 @@ const App = (() => {
         st.match = null;
       }
       save();
-      const choice = await showResult(res, before);
+      const choice = await showResult(res, rated, m);
       if (token !== st.token) return;
       if (choice === 'lobby') return gotoLobby();
       if (!st.match) st.match = Engine.newMatch();
     }
+  }
+
+  // 每打完一局记一笔，打过 A 时做这一场的总结。旧存档接着打的比赛，前面几局没有这份记录
+  function record(m, res, rated) {
+    const r = st.round;
+    const bombs = st.log.filter(e => e.p === HUMAN && Cards.isBomb(e.pattern)).map(e => e.pattern);
+    for (const b of bombs) if (Cards.bombLevel(b) > Cards.bombLevel(m.best)) m.best = { type: b.type, len: b.len };
+    (m.hist || (m.hist = [])).push({
+      w: res.winnerTeam, up: res.up, me: res.order.indexOf(HUMAN) + 1, t: r.levelTeam, lv: r.level,
+      b: res.before, a: res.after, bombs: bombs.length, ms: Math.min(res.ms, 30 * 60000), d: rated ? rated.delta : 0,
+    });
   }
 
   function refreshSeats() {
@@ -221,7 +265,7 @@ const App = (() => {
     const mode = st.settings.sortMode === 'smart' ? 'rank' : st.settings.sortMode;
     const mate = r.hands[2];
     if (r.out[HUMAN] && mate.length) {
-      UI.renderHand(Sorter.columns(mate, r.level, 'rank', []), r.level, { peek: `${UI.FACES[2]} ${nameOf(2)} · 还剩 ${mate.length} 张` });
+      UI.renderHand(Sorter.columns(mate, r.level, 'rank', []), r.level, { peek: `${nameOf(2)} · 还剩 ${mate.length} 张` });
       return;
     }
     const hand = r.hands[HUMAN];
@@ -236,6 +280,10 @@ const App = (() => {
   async function playRound(token) {
     const m = st.match;
     const r = Engine.createRound(m);
+    const began = Date.now();
+    // 托管替您出了一大半牌的这一局不计掼蛋分
+    let turns = 0;
+    let autoTurns = 0;
     const alive = () => token === st.token;
     st.round = r;
     st.sel.clear();
@@ -253,6 +301,17 @@ const App = (() => {
     drawHand({ dealing: true });
     await UI.banner(`第 ${m.roundNo + 1} 局　本局打 ${rt(r.level)}<small>红桃 ${rt(r.level)} 是万能牌（逢人配）</small>`, 2400);
     if (!alive()) return null;
+    // 打到 A 的那一队打自己的 A：这一局双上就赢下整场，开局单独提醒一句
+    if (r.level === 14) {
+      const tries = (m.hist || []).filter(h => h.t === r.levelTeam && h.lv === 14).length;
+      const nth = tries ? `（第 ${tries + 1} 次）` : '';
+      await wait(250);
+      if (!alive()) return null;
+      await UI.banner(r.levelTeam === 0
+        ? `我方冲 A${nth}！<small>这一局拿下头游和二游（双上），就赢下整场</small>`
+        : `对方冲 A${nth}，守住！<small>别让对方拿下头游和二游（双上）</small>`, 2200, r.levelTeam === 0 ? 'rush-us' : 'rush-them');
+      if (!alive()) return null;
+    }
 
     const leader = await tributePhase(r, m, alive);
     if (leader === null || !alive()) return null;
@@ -265,13 +324,15 @@ const App = (() => {
       let act;
       if (p === HUMAN) {
         act = await waitHumanPlay(Engine.viewFor(r, p));
+        turns++;
+        if (st.auto) autoTurns++;
       } else {
         const t0 = Date.now();
         act = AI.decide(Engine.viewFor(r, p));
         // 我出完后，对家的思考时间就用来在托盘里亮出他要出的牌
         if (act && p === 2 && r.out[HUMAN]) {
           UI.markHand(new Set(act.cards.map(c => c.id)));
-          UI.el.hand.dataset.peek = `${UI.FACES[2]} ${nameOf(2)}要出${Cards.describe(act.pattern)} ↑`;
+          UI.el.hand.dataset.peek = `${nameOf(2)}要出${Cards.describe(act.pattern)} ↑`;
         }
         const delay = SPEED[st.settings.speed] * (act ? 1 : 0.6) * (r.out[HUMAN] ? 0.7 : 1);
         // 上一句念完才亮牌：语音是排队念的，不等的话会越落越后，和桌面对不上
@@ -346,11 +407,12 @@ const App = (() => {
     setAuto(false);
     const rest = [1, 2, 3].filter(p => r.hands[p].length);
     rest.forEach(p => UI.revealHand(p, r.hands[p], r.level));
-    // 结算音乐马上响，摊开的牌给大家看一眼就出结算框
-    UI.playTune(Engine.teamOf(r.order[0]) === 0);
+    // 结算音乐马上响，摊开的牌给大家看一眼就出结算框；我方打过 A 不放这段，过 A 仪式有自己的号角
+    const end = Engine.outcome(m, r);
+    if (!(end.gameOver && end.winnerTeam === 0)) UI.playTune(end.winnerTeam === 0);
     await wait(rest.length ? 1200 : 400);
     if (!alive()) return null;
-    return Engine.settle(m, r);
+    return { ...Engine.settle(m, r), ms: Date.now() - began, auto: autoTurns * 2 > turns };
   }
 
   // 电脑打出好牌自己吆喝一声；您打出来时对家夸一句
@@ -512,6 +574,7 @@ const App = (() => {
     if (pats.length) tip = `已选 ${cards.length} 张：${Cards.describe(pats[0])}`;
     else if (cards.length) tip = target && Cards.analyze(cards, st.round.level).length ? '这手牌管不上' : `已选 ${cards.length} 张，凑不成牌型`;
     UI.el.turnTip.textContent = tip;
+    UI.el.turnTip.className = 'turn-tip' + (pats.length ? ' ok' : cards.length ? ' bad' : '');
     UI.el.btnPlay.classList.toggle('off', !pats.length);
   }
 
@@ -690,7 +753,9 @@ const App = (() => {
     const on = show === undefined ? !tools.classList.contains('open') : show;
     tools.classList.toggle('open', on);
     $('btnTools').setAttribute('aria-expanded', on);
-    $('btnTools').querySelector('i').textContent = on ? '✕' : '🧰';
+    const icon = $('btnTools').querySelector('i');
+    icon.className = on ? '' : 'ico ico-toolbox';
+    icon.textContent = on ? '✕' : '';
     $('btnTools').querySelector('span').textContent = on ? '收起' : '工具';
   }
 
@@ -814,7 +879,7 @@ const App = (() => {
         html += `<p class="log-note">${UI.escapeHTML(e.note)}</p>`;
         continue;
       }
-      html += `<div class="log-row"><span class="log-who ${e.p % 2 ? 'them' : 'us'}">${UI.FACES[e.p]} ${UI.escapeHTML(seatName(e.p))}</span>`;
+      html += `<div class="log-row"><span class="log-who ${e.p % 2 ? 'them' : 'us'}"><img class="log-face" src="${UI.AVATARS[e.p]}" alt="">${UI.escapeHTML(seatName(e.p))}</span>`;
       if (e.pass) {
         html += '<span class="log-pass">不出</span>';
       } else {
@@ -832,38 +897,108 @@ const App = (() => {
 
   /* ---------- 结算 ---------- */
 
-  function showResult(res, before) {
+  // 结算框里掼蛋分那一行，整场总结里写这一场一共涨了多少。小屏的结算框只放得下一行，升段、掉段也挤在这一行里；
+  // 整场总结的左栏窄，每一小句不拆开，只在逗号后面换行
+  function rankLine(rated, total) {
+    const s = st.stats;
+    const end = total != null;
+    if (!rated && !end) return '这一局多半是托管替您打的，不计掼蛋分';
+    const d = end ? `本场 ${signed(total)} 分` : `掼蛋分 ${signed(rated.delta)}`;
+    let parts = [`${rated && rated.delta > 0 ? '<i class="ico ico-star"></i> ' : ''}${d}，`, `现在 ${s.score} 分`];
+    if (rated && s.tier > rated.was) parts = [`<i class="ico ico-party"></i> 升为${TITLES[s.tier]}！`, `${d}，`, `现在 ${s.score} 分`];
+    else if (rated && s.tier < rated.was) parts = [`段位回到${TITLES[s.tier]}，`, end ? d : `${d}，下一局再涨回来`];
+    return parts.map(p => `<span>${p}</span>`).join('');
+  }
+
+  function showResult(res, rated, m) {
     const us = res.winnerTeam === 0;
-    const after = rankOf(st.stats.firsts);
-    let rankUp = '';
-    if (after.i > before.i) rankUp = `🎉 升级为${after.title}！`;
-    else if (after.stars > before.stars) rankUp = `⭐ 获得一颗星　${after.title} ${starText(after.stars)}`;
+    if (res.gameOver) return showMatchEnd(m, us, rated);
+    const s = st.stats;
+    const promoted = rated && s.tier > rated.was;
     const team = us ? '我方' : '对方';
     const how = res.up === 3 ? '双上' : res.up === 2 ? '拿了一、三名' : '拿了一、四名';
     const rows = res.order.map((p, i) =>
       `<tr><td class="r-place">${Engine.PLACE_NAME[i]}</td><td class="${p % 2 === 0 ? 'r-us' : 'r-them'}"><img class="r-face" src="${UI.AVATARS[p]}" alt="">${UI.escapeHTML(seatName(p))}${seatName(p) === ROLE[p] ? '' : `（${ROLE[p]}）`}</td></tr>`).join('');
-    let title;
+    const title = us ? '<i class="ico ico-party"></i> 这一局我方赢了' : '这一局对方赢了';
+    const W = res.winnerTeam;
     let upText;
-    if (res.gameOver) {
-      title = us ? '🎉 恭喜！我方打过 A' : '对方打过 A 了';
-      upText = us ? '我方赢得整场比赛！' : '这场比赛对方赢了，再来一场吧！';
-    } else {
-      title = us ? '🎉 这一局我方赢了' : '这一局对方赢了';
-      const W = res.winnerTeam;
-      if (res.before[W] === 14) upText = `${team}已经打到 A：要在打本方 A 的那一局拿下头游和二游（双上），才算过 A`;
-      else if (res.after[W] === 14 && res.before[W] + res.up > 14) upText = `${team}${how}，直接升到 A`;
-      else upText = `${team}${how}，升 ${res.up} 级`;
-    }
-    UI.speak(res.gameOver ? (us ? '恭喜，我方获胜' : '对方获胜') : (us ? '我方赢了' : '对方赢了'));
-    if (after.i > before.i) UI.speak(`恭喜升级为${after.title}`);
+    if (res.before[W] === 14) upText = `${team}已经打到 A：要在打本方 A 的那一局拿下头游和二游（双上），才算过 A`;
+    else if (res.after[W] === 14 && res.before[W] + res.up > 14) upText = `${team}${how}，直接升到 A`;
+    else upText = `${team}${how}，升 ${res.up} 级`;
+    UI.speak(us ? '我方赢了' : '对方赢了');
+    if (promoted) UI.speak(`恭喜升级为${TITLES[s.tier]}`);
     const levels = `我方打 ${rt(res.after[0])}　对方打 ${rt(res.after[1])}`;
-    const next = res.gameOver ? '' : `<p class="m-sub">下一局打 ${rt(res.after[res.winnerTeam])}</p>`;
-    return UI.modal(
+    const fx = us ? 'win' : 'lose';
+    const done = UI.modal(
       `<div class="result-stamp"><b>老姚<br>掼蛋</b><small>姚苏洋 研发</small></div>
        <h2>${title}</h2><table class="result-table">${rows}</table>
-       <div class="result-up ${us ? 'win' : 'lose'}">${upText}</div>${rankUp ? `<div class="result-rank">${rankUp}</div>` : ''}
-       <div class="result-levels">${levels}</div>${next}`,
-      [{ text: res.gameOver ? '再来一场' : '下一局', value: 'next' }, { text: '回到大厅', value: 'lobby', cls: 'gray' }]);
+       <div class="result-up ${us ? 'win' : 'lose'}">${upText}</div><div class="result-rank${rated && rated.delta > 0 ? '' : ' flat'}">${rankLine(rated)}</div>
+       <div class="result-levels">${levels}</div><p class="m-sub">下一局打 ${rt(res.after[W])}</p>`,
+      [{ text: '下一局', value: 'next' }, { text: '看看牌面', cls: 'blue', keep: () => UI.reviewTable(fx) },
+        { text: '回到大厅', value: 'lobby', cls: 'gray' }]);
+    UI.resultFx(fx);
+    return done;
+  }
+
+  // 一场打完，输赢都出这一场的总结：左边是大字，右边是战绩和两队一路升上来的级数。
+  // 打过 A 先放开场，红底金字；对方过 A 直接出，蓝灰底，对家安慰一句，不放对手庆祝
+  const CHEER = ['下一场咱们扳回来！', '差一点，下一场赢回来！', '没事，再来一场！'];
+  function showMatchEnd(m, us, rated) {
+    const hist = m.hist || [];
+    const promoted = rated && st.stats.tier > rated.was;
+    const rank = rankLine(rated, hist.reduce((t, h) => t + (h.d || 0), 0));
+    const count = f => hist.filter(f).length;
+    const sum = k => hist.reduce((s, h) => s + h[k], 0);
+    const won = count(h => h.w === 0);
+    const tiles = [
+      ['共打', m.roundNo, '局'], ['我方赢', won, '局'], ['双上', count(h => h.w === 0 && h.up === 3), '次'],
+      ['您拿头游', count(h => h.me === 1), '次'], ['您打出炸弹', sum('bombs'), '个'], ['用时', Math.max(1, Math.round(sum('ms') / 60000)), '分钟'],
+    ].map(([k, v, u], i) => `<div style="--i:${i}"><span>${k}</span><b>${v}<small>${u}</small></b></div>`).join('');
+    const path = (t, passed) => [hist.length ? hist[0].b[t] : 2, ...hist.map(h => h.a[t])]
+      .filter((v, i, a) => !i || v !== a[i - 1]).map(v => `<i>${rt(v)}</i>`).join('<s>→</s>') + (passed ? '<em>过A</em>' : '');
+    const full = hist.length === m.roundNo;
+    const tries = count(h => h.t === 0 && h.lv === 14);
+    const gap = 14 - m.levels[0];
+    const best = m.best && `您最大的一手：${Cards.describe(m.best)}`;
+    const notes = (us
+      ? [best, full && tries && (tries === 1 ? '打 A 一次就过了' : `冲了 ${tries} 次 A，这次拿下`)]
+      : [gap === 0 ? '我方也打到了 A，就差一局' : gap <= 3 && `我方打到 ${rt(m.levels[0])}，离 A 只差 ${gap} 级`,
+        full && won > hist.length - won && '这场我方赢的局数比对方多', best])
+      .concat(!full && `更新前打的 ${m.roundNo - hist.length} 局没有详细记录`)
+      .filter(Boolean).map(n => `<span>${n}</span>`).join(' · ');
+    const face = p => `<span><img class="r-face" src="${UI.AVATARS[p]}" alt="">${UI.escapeHTML(seatName(p))}${seatName(p) === ROLE[p] ? '' : `（${ROLE[p]}）`}</span>`;
+    const head = us
+      ? `<div class="champ-cup"><img src="img/icons/trophy.webp" alt=""></div>
+         <div class="champ-title">过A成功</div>
+         <div class="champ-sub">恭喜！我方赢得整场比赛</div>
+         <div class="champ-team">${face(HUMAN)}${face(2)}</div>`
+      : `<div class="champ-mate"><span>${pickOne(CHEER)}</span><img src="${UI.AVATARS[2]}" alt="${UI.escapeHTML(seatName(2))}"></div>
+         <div class="champ-title">再接再厉</div>
+         <div class="champ-sub">对方先过了 A，这场惜败</div>`;
+    const fx = us ? 'grand' : 'lose';
+    const done = UI.modal(
+      `<div class="result-stamp"><b>老姚<br>掼蛋</b><small>姚苏洋 研发</small></div>
+       <div class="champ-head">${head}<div class="result-rank">${rank}</div></div>
+       <div class="champ-body">
+         <div class="champ-h">本场战绩</div>
+         <div class="champ-stats">${tiles}</div>
+         <div class="champ-path"><b>我方</b>${path(0, us)}</div>
+         <div class="champ-path them"><b>对方</b>${path(1, !us)}</div>
+         ${notes ? `<div class="champ-note">${notes}</div>` : ''}
+       </div>`,
+      [{ text: '再来一场', value: 'next' }, { text: '看看牌面', cls: 'blue', keep: () => UI.reviewTable(fx) },
+        { text: '回到大厅', value: 'lobby', cls: 'gray' }], us ? 'champion' : 'champion lost');
+    if (!us) {
+      UI.speak('对方获胜');
+      UI.resultFx(fx);
+      return done;
+    }
+    UI.champion().then(shown => {
+      if (!shown) return;
+      UI.speak('恭喜，我方获胜');
+      if (promoted) UI.speak(`恭喜升级为${TITLES[st.stats.tier]}`);
+    });
+    return done;
   }
 
   /* ---------- 规则 / 设置 / 关于 ---------- */
@@ -876,6 +1011,23 @@ const App = (() => {
       <p>这是<b>姚苏洋</b>专门为老爸<b>老姚</b>研发的单机掼蛋。<br>不用联网、不用注册，三位电脑高手随时陪您打牌。</p>
       <p class="about-wish">祝老爸天天开心，把把双上！</p>
       <div class="m-sign"><span class="seal">姚苏<br>洋印</span>儿子 苏洋 · 2026 年</div>
+    </div>`, [{ text: '知道了', value: true }]);
+  }
+
+  function showRank() {
+    const s = st.stats;
+    const tiers = TITLES.map((t, i) => `<span${i === s.tier ? ' class="on"' : ''}>${t.replace('掼蛋', '')}${i ? ` ${LINE[i]}` : ''}</span>`).join(' → ');
+    UI.modal(`<h2>掼蛋分怎么算</h2><div class="rules">
+      <p>您现在 <b>${s.score} 分</b>，段位是<b>${TITLES[s.tier]}</b>${s.peak > s.tier ? `，最高到过${TITLES[s.peak]}` : ''}。</p>
+      <ul>
+        <li>每局都算：本队赢得越多（双上最好）、您的名次越靠前，涨得越多</li>
+        <li><b>赢了一定涨分，输了一定扣分</b></li>
+        <li>分数越高，赢了涨得越少、输了扣得越多，打多了分数就停在您的真实水平附近。电脑的水平是 1500 分</li>
+        <li>托管替您打了一大半的那一局不计分</li>
+        <li>刚升段的 5 局不会掉段；输了、并且比段位线低 30 分以上才掉段</li>
+      </ul>
+      <h3>段位和分数线</h3>
+      <p class="rank-tiers">${tiers}</p>
     </div>`, [{ text: '知道了', value: true }]);
   }
 
@@ -903,8 +1055,8 @@ const App = (() => {
       <p>从第二局起，上局末游把手里最大的一张牌（红桃级牌除外）进贡给头游；如果一队包揽最后两名，两人都要进贡。收到进贡的人还一张 10 或以下的牌。要进贡的一方如果有两个大王，可以<b>抗贡</b>。</p>
       <h3>七、升级和获胜</h3>
       <p>头游那队升级：队友二游（双上）升 3 级，三游升 2 级，末游升 1 级。从 2 打起，<b>先打过 A 的一队获胜</b>（打本方 A 的那局要拿下头游和二游，也就是双上）。</p>
-      <h3>八、战绩和称号</h3>
-      <p>每打完一副牌算一局，我方有人拿到头游就<b>赢一局</b>；从 2 打过 A 才算<b>赢一整场</b>。称号按赢的局数升级：新手 → 能手 → 高手 → 大师 → 宗师，每个称号<b>集满 3 颗星后再赢</b>就升级，越往上每颗星要赢的局越多。</p>
+      <h3>八、战绩和掼蛋分</h3>
+      <p>每打完一副牌算一局，我方有人拿到头游就<b>赢一局</b>；从 2 打过 A 才算<b>赢一整场</b>。每局按本队赢得多少和您自己的名次算<b>掼蛋分</b>，<b>赢了一定涨分，输了一定扣分</b>；段位按分数分：新手 → 能手 → 高手 → 大师 → 宗师。在大厅点一下段位徽章，可以看怎么算。</p>
       <h3>操作小提示</h3>
       <ul>
         <li>点一下牌就选中（变蓝），再点「出牌」；按住在牌上划过，可以一次选好几张</li>
@@ -925,14 +1077,14 @@ const App = (() => {
     const s = st.settings;
     const seg = (key, opts) => `<div class="seg" data-key="${key}">${opts.map(([v, t]) =>
       `<button data-v="${v}" class="${String(s[key]) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
-    const done = pauseWhile(UI.modal(`<h2>设置</h2>
+    const done = pauseWhile(UI.modal(`<h2>设置</h2><div class="set-grid">
       <div class="set-row"><span>我的名字</span><input class="name-input" id="setName" maxlength="6" value="${UI.escapeHTML(s.name)}"></div>
       <div class="set-row"><span>电脑出牌速度</span>${seg('speed', [['slow', '慢'], ['normal', '中'], ['fast', '快']])}</div>
       <div class="set-row"><span>语音和音效</span>${seg('voice', [[true, '开'], [false, '关']])}</div>
       <div class="set-row"><span>背景音乐</span>${seg('music', [[true, '开'], [false, '关']])}</div>
       <div class="set-row"><span>牌型特效</span>${seg('fx', [[true, '开'], [false, '关']])}</div>
       <div class="set-row"><span>理牌方式</span>${seg('sortMode', [['smart', '智能'], ['rank', '点数'], ['suit', '花色'], ['count', '张数']])}</div>
-      <div class="set-row"><span>记牌器</span>${seg('counter', [[true, '开'], [false, '关']])}</div>${SIGN}`,
+      <div class="set-row"><span>记牌器</span>${seg('counter', [[true, '开'], [false, '关']])}</div></div>${SIGN}`,
     [{ text: '保存', value: true }]));
     const box = UI.el.modalBox;
     box.querySelectorAll('.seg[data-key] button').forEach(b => {
@@ -958,7 +1110,7 @@ const App = (() => {
     renderLobby();
     if (st.round) {
       const n = UI.el.seats[0].querySelector('.seat-name');
-      if (n) n.innerHTML = `${UI.escapeHTML(st.settings.name)}<em>我</em>`;
+      if (n) n.innerHTML = `${UI.escapeHTML(st.settings.name)}${st.settings.name === '我' ? '' : '<em>我</em>'}`;
       drawHand();
     }
   }

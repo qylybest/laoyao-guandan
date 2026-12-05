@@ -5,7 +5,6 @@ const UI = (() => {
   const el = {};
   const SEAT_CLASS = ['seat-me', 'seat-right', 'seat-top', 'seat-left'];
   const ROLE = ['我', '下家', '对家', '上家'];
-  const FACES = ['🐥', '🦊', '🐼', '🐯'];
   const AVATARS = ['me', 'xiaoli', 'laowang', 'laozhang'].map(n => `img/avatar-${n}.jpg`);
   const NAMES = ['我', '小李', '老王', '老张'];
   let voiceOn = true;
@@ -127,7 +126,7 @@ const UI = (() => {
       s.innerHTML = `
         <div class="seat-avatar"><img src="${AVATARS[p]}" alt=""><span class="place-badge"></span></div>
         <div class="seat-info">
-          <div class="seat-name">${escapeHTML(name)}<em>${ROLE[p]}</em></div>
+          <div class="seat-name">${escapeHTML(name)}${name === ROLE[p] ? '' : `<em>${ROLE[p]}</em>`}</div>
           <div class="seat-count">剩 <b>27</b> 张</div>
           <div class="seat-think">思考中…</div>
         </div>`;
@@ -193,17 +192,22 @@ const UI = (() => {
     }
   }
 
-  // 一局结束时亮出没出完的牌
+  // 一局结束时亮出没出完的牌。左右两家超过 14 张就分两行，两家的牌才不会在桌子中间叠在一起
   function revealHand(p, cards, level) {
     const box = el.played[p];
     box.innerHTML = '';
-    const wrap = document.createElement('div');
-    wrap.className = 'played-cards reveal';
-    for (const c of Cards.sortCards(cards, level)) wrap.appendChild(cardEl(c, level));
+    const sorted = Cards.sortCards(cards, level);
+    const per = p === 2 ? sorted.length : Math.ceil(sorted.length / Math.ceil(sorted.length / 14));
+    for (let i = 0; i < sorted.length; i += per) {
+      const wrap = document.createElement('div');
+      wrap.className = 'played-cards reveal';
+      for (const c of sorted.slice(i, i + per)) wrap.appendChild(cardEl(c, level));
+      box.appendChild(wrap);
+    }
     const lab = document.createElement('div');
     lab.className = 'played-label';
     lab.textContent = `剩 ${cards.length} 张`;
-    box.append(wrap, lab);
+    box.appendChild(lab);
   }
 
   function clearPlayed() {
@@ -266,6 +270,72 @@ const UI = (() => {
       quietly(() => FX.sound(actx, pattern));
     }
     return fxOn ? FX.length(pattern) : 0;
+  }
+
+  // 结算框后面的烟花、小雨，也跟「牌型特效」开关；结算框一关就停
+  function resultFx(kind) {
+    if (fxOn) quietly(() => FX.result(el.modal, kind));
+  }
+
+  // 结算时「看看牌面」：收起结算框和烟花，露出各家亮出来的牌，点「回到结算」再打开
+  function reviewTable(kind) {
+    el.modal.classList.add('review');
+    el.table.classList.add('review');
+    quietly(FX.clear);
+    $('btnReviewBack').onclick = () => {
+      endReview();
+      resultFx(kind);
+    };
+    return false;
+  }
+
+  function endReview() {
+    el.modal.classList.remove('review');
+    el.table.classList.remove('review');
+  }
+
+  // 打过 A：结算框先收着，奖杯从天而降、大字砸下来，号角响完或者点一下，再换成这一场的总结。
+  // 换的时候奖杯和大字飞进总结里各自的位置（View Transitions；不支持的系统直接换）。兑现 false 表示开场被打断
+  let intro = null;
+  function champion() {
+    if (voiceOn && actx) {
+      duckMusic(4500);
+      quietly(() => FX.fanfare(actx));
+    }
+    if (!fxOn || matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve(true);
+    const node = document.createElement('div');
+    node.className = 'champ-show';
+    node.innerHTML = `<div class="cs-cup"><i></i><img src="img/icons/trophy.webp" alt=""></div>
+      <b class="cs-title">过A成功</b><div class="cs-sub">恭喜！我方赢得整场比赛</div>`;
+    el.modal.appendChild(node);
+    el.modal.classList.add('champ-intro');
+    el.modal.addEventListener('click', reveal);
+    quietly(() => FX.champion(el.modal, node.querySelector('img')));
+    return new Promise(resolve => {
+      intro = { node, resolve, timer: setTimeout(reveal, 3400) };
+    });
+  }
+
+  function reveal() {
+    if (!intro || intro.leaving) return;
+    intro.leaving = true;
+    intro.resolve(true);
+    const swap = () => {
+      endIntro(false);
+      resultFx('grand');
+    };
+    if (document.startViewTransition) document.startViewTransition(swap);
+    else swap();
+  }
+
+  function endIntro(aborted) {
+    if (!intro) return;
+    clearTimeout(intro.timer);
+    intro.node.remove();
+    el.modal.classList.remove('champ-intro');
+    el.modal.removeEventListener('click', reveal);
+    if (aborted) intro.resolve(false);
+    intro = null;
   }
 
   // 音效、录音和背景音乐共用一个 AudioContext，第一次点击时创建
@@ -465,6 +535,7 @@ const UI = (() => {
   function showActions(mode, tip) {
     el.actions.classList.add('show');
     el.turnTip.textContent = tip || '';
+    el.turnTip.className = 'turn-tip';
     el.btnPass.classList.toggle('hidden', mode === 'return');
     el.btnPass.disabled = mode === 'lead';
     el.btnPlay.classList.remove('off');
@@ -476,8 +547,9 @@ const UI = (() => {
   }
 
   let bannerTimer = 0;
-  function banner(html, ms = 1500) {
+  function banner(html, ms = 1500, cls = '') {
     clearTimeout(bannerTimer);
+    el.banner.className = cls ? `banner ${cls}` : 'banner';
     el.banner.innerHTML = html;
     el.banner.classList.add('show');
     el.toast.classList.remove('show');
@@ -499,7 +571,11 @@ const UI = (() => {
 
   /* ---------- 弹窗 ---------- */
 
-  function modal(html, buttons) {
+  function modal(html, buttons, cls) {
+    quietly(FX.stopResult);
+    endReview();
+    endIntro(true);
+    el.modalBox.className = cls ? `modal-box ${cls}` : 'modal-box';
     el.modalBox.innerHTML = html + (buttons.length ? `<div class="m-buttons">${buttons.map((b, i) =>
       `<button class="m-btn ${b.cls || ''}" data-i="${i}">${b.text}</button>`).join('')}</div>` : '');
     el.modal.classList.add('show');
@@ -517,6 +593,9 @@ const UI = (() => {
 
   function closeModal() {
     el.modal.classList.remove('show');
+    endReview();
+    endIntro(true);
+    quietly(FX.stopResult);
   }
 
   /* ---------- 语音 ---------- */
@@ -608,8 +687,8 @@ const UI = (() => {
   }
 
   return {
-    NAMES, FACES, AVATARS, init, show, sleep, cardEl, renderHand, markHand, setupSeats, updateSeat, setTurn, markTribute,
-    renderHud, renderPlayed, revealHand, clearPlayed, renderCounter, bubble, celebrate,
+    NAMES, AVATARS, init, show, sleep, cardEl, renderHand, markHand, setupSeats, updateSeat, setTurn, markTribute,
+    renderHud, renderPlayed, revealHand, clearPlayed, renderCounter, bubble, celebrate, resultFx, reviewTable, champion,
     showActions, hideActions, banner, toast, modal, closeModal, setVoice, setFx, setMusic, speak, speechDone, playSpeech, playTune, knock, escapeHTML, el,
   };
 })();

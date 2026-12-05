@@ -21,6 +21,9 @@ const FX = (() => {
   const CONFETTI = ['#ff4d6d', '#ffd23f', '#4dd2ff', '#7dff8a', '#ff9bf0', '#ffffff'];
   const GREEN = ['#f4ffe0', '#b6ff8a', '#6bff9e', '#3fe07a'];
   const STEEL = ['#ffffff', '#cfe8ff', '#8cc8ff'];
+  // 结算烟花一发两种颜色：外圈一种，里面一种
+  const SHELLS = [['#ff4d6d', '#ffd23f'], ['#4dd2ff', '#ffffff'], ['#7dff8a', '#fff36b'], ['#ff9bf0', '#b07cff'], ['#ffc21a', '#fff6c2'], ['#ff7a2f', '#ffe066']];
+  const RAIN = ['#d6ecff', '#b9dcff', '#eef7ff'];
   const calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   const kind = p => (p && SPEC[p.type] ? p.type : null);
@@ -42,22 +45,25 @@ const FX = (() => {
   let raf = 0;
   let last = 0;
   let gen = 0;     // clear() 时加一，还没到点的 later() 就不再执行
+  let ambient = null;   // 结算框开着时每帧调一次：放烟花或者下雨
+  let ambientHost = null;
   const parts = [];
   const tracks = [];
 
-  function setup(table) {
-    if (!layer || !layer.isConnected) {
+  function setup(host) {
+    if (!layer) {
       layer = document.createElement('div');
       layer.className = 'fx-layer';
       layer.setAttribute('aria-hidden', 'true');
       canvas = document.createElement('canvas');
       canvas.className = 'fx-canvas';
       layer.appendChild(canvas);
-      table.appendChild(layer);
       ctx = canvas.getContext('2d');
     }
-    W = table.clientWidth;
-    H = table.clientHeight;
+    // 牌型特效画在牌桌上，结算的烟花、小雨画在弹窗里，同一张画布搬来搬去
+    if (layer.parentNode !== host) host.appendChild(layer);
+    W = host.clientWidth;
+    H = host.clientHeight;
     REM = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     U = REM / 13.5;
     // 粒子本来就是虚的光点，画布分辨率封顶，省下大屏和高清屏上每帧的填充开销
@@ -92,6 +98,9 @@ const FX = (() => {
     last = now;
     ctx.setTransform(S, 0, 0, S, 0, 0);
     ctx.clearRect(0, 0, W, H);
+    if (ambient) {
+      try { ambient(dt); } catch (e) { ambient = null; }
+    }
     for (let i = tracks.length - 1; i >= 0; i--) {
       const tr = tracks[i];
       const k = Math.min(1, Math.max(0, (now - tr.t0) / tr.ms));
@@ -118,7 +127,7 @@ const FX = (() => {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    raf = parts.length || tracks.length ? requestAnimationFrame(frame) : 0;
+    raf = ambient || parts.length || tracks.length ? requestAnimationFrame(frame) : 0;
   }
 
   /* ---------- 粒子 ---------- */
@@ -204,6 +213,18 @@ const FX = (() => {
       return;
     }
     ctx.globalCompositeOperation = 'source-over';
+    // 雨丝：顺着下落方向的细线，一路落到底都不变淡
+    if (p.t === 'rain') {
+      ctx.globalAlpha = p.a;
+      ctx.strokeStyle = p.c;
+      ctx.lineWidth = p.s;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(p.x - p.vx * 0.035, p.y - p.vy * 0.035);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      return;
+    }
     if (p.t === 'smoke') {
       ctx.globalAlpha = a * (1 - k);
       ctx.drawImage(puff(p.c), p.x - s, p.y - s, s * 2, s * 2);
@@ -541,10 +562,21 @@ const FX = (() => {
     },
   };
 
+  // 上一个特效还没放完：停掉它没到点的后续和逐帧动画，大字淡出，已经飞出去的粒子让它自己散掉
+  function retire() {
+    gen++;
+    tracks.length = 0;
+    for (const old of layer.querySelectorAll('.fx-scene')) {
+      old.classList.add('fx-leave');
+      setTimeout(() => old.remove(), 200);
+    }
+  }
+
   // box 是出牌那一家的出牌区，特效以那几张牌为中心
   function show(table, pattern, box) {
     const k = kind(pattern);
     if (!k || document.hidden) return;
+    stopResult();
     setup(table);
     if (!W || !H) return;
     const o = layer.getBoundingClientRect();
@@ -556,13 +588,7 @@ const FX = (() => {
       x: r ? r.left + r.width / 2 - o.left : W / 2,
       y: r ? r.top + r.height / 2 - o.top : H * 0.42,
     };
-    // 上一个特效还没放完：停掉它没到点的后续和逐帧动画，已经飞出去的粒子让它自己散掉
-    gen++;
-    tracks.length = 0;
-    for (const old of layer.querySelectorAll('.fx-scene')) {
-      old.classList.add('fx-leave');
-      setTimeout(() => old.remove(), 200);
-    }
+    retire();
     const ms = length(pattern);
     st.scene = document.createElement('div');
     st.scene.className = `fx-scene fx-${k}${isBig(pattern) ? ' fx-big' : ''}`;
@@ -576,7 +602,134 @@ const FX = (() => {
     setTimeout(() => scene.remove(), ms + 100);
   }
 
+  /* ---------- 结算：结算框开着就一直放 ---------- */
+
+  // 结算框几乎占满屏幕，只有左右两条露在外面，烟花、水花都放在这两条里：返回这一条的中线和宽度
+  function strip(box, left) {
+    const o = layer.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    const room = Math.max(0, left ? b.left - o.left : o.right - b.right);
+    return { mid: left ? room / 2 : W - room / 2, room };
+  }
+
+  // 一发烟花：拖着金色的尾巴升上去，到顶炸开。花的大小按露出来的那一条算，整朵都看得见
+  function rocket(box, left, grand) {
+    const { mid, room } = strip(box, left);
+    const R = Math.max(36 * U, room * rnd([0.42, 0.55]));
+    const x = mid + rnd([-0.08, 0.08]) * room;
+    const y = R + 12 + Math.random() * Math.max(0, H * 0.62 - R);
+    const x0 = x + rnd([-0.3, 0.3]) * room;
+    const y0 = H + 10;
+    const pal = pick(SHELLS);
+    track((k, dt) => {
+      const e = 1 - (1 - k) ** 2;
+      // 尾巴按时间撒火星，高刷屏上不会多出一倍
+      if (Math.random() < dt * 60) burst(x0 + (x - x0) * e, y0 + (y - y0) * e, 1, { t: 'glow', c: GOLD, v: [0, 20], g: 40, life: [0.2, 0.32], s: [3, 5] });
+      if (k >= 1) bloom(x, y, R / U, pal, grand);
+    }, rnd([650, 900]));
+  }
+
+  // r 是花的半径（按 13.5px 字号算，burst 里会再乘 U）
+  function bloom(x, y, r, [outer, inner], grand) {
+    burst(x, y, 1, { t: 'glow', c: ['#ffffff'], v: [0, 0], life: [0.2, 0.28], s: [r * 0.45, r * 0.55] });
+    if (grand && Math.random() < 0.35) {
+      // 金色垂柳：飞得慢、拖得长，慢慢往下垂
+      burst(x, y, 44, { t: 'spark', c: GOLD, v: [r * 1.2, r * 1.6], drag: 1, g: 160, life: [1.6, 2.2], s: [1.8, 2.6] });
+    } else {
+      // 外圈的火花速度差不多，炸出来是一个圆；里面一团慢一些，换一种颜色
+      burst(x, y, grand ? 48 : 42, { t: 'spark', c: [outer], v: [r * 1.8, r * 2], drag: 1.6, g: 90, life: [1, 1.4], s: [2.2, 3.2] });
+      burst(x, y, grand ? 24 : 20, { t: 'spark', c: [inner], v: [r * 0.6, r * 1.2], drag: 1.8, g: 90, life: [0.8, 1.2], s: [1.8, 2.6] });
+    }
+    burst(x, y, 12, { t: 'glow', c: [outer, inner], v: [r * 0.3, r * 1.2], drag: 2, g: 60, life: [0.5, 0.9], s: [4, 9] });
+    // 散开以后噼里啪啦闪几下
+    later(rnd([500, 750]), () => burst(x, y, 14, { t: 'glow', c: ['#fffbe0'], v: [0, 30], life: [0.12, 0.3], s: [2, 4], r: r * 1.6 }));
+  }
+
+  const RAIN_ANG = Math.PI / 2 - 0.22;   // 雨斜着往右下方落
+  function drizzle(box, dt, wet) {
+    // 雨量跟着屏幕宽度走，宽屏窄屏看着一样密
+    wet.drops += dt * W * 0.14;
+    for (; wet.drops >= 1; wet.drops--) {
+      const v = rnd([620, 820]);
+      const life = (H + 40) / (v * U * Math.sin(RAIN_ANG));
+      burst(rnd([-0.2, 1]) * W, -20, 1, { t: 'rain', c: RAIN, v: [v, v], ang: RAIN_ANG, spread: 0, life: [life, life], s: [1, 1.8], a: 0.25 + Math.random() * 0.3 });
+    }
+    // 落到底溅起的水花
+    wet.splash += dt * 10;
+    for (; wet.splash >= 1; wet.splash--) {
+      const left = Math.random() < 0.5;
+      const d = Math.random() * strip(box, left).room;
+      burst(left ? d : W - d, H - rnd([2, 12]), 3, { t: 'glow', c: RAIN, v: [60, 150], ang: -Math.PI / 2, spread: 1.6, g: 520, life: [0.25, 0.4], s: [1.6, 2.6] });
+    }
+  }
+
+  // kind：win 放烟花，grand（打过 A）放得更密、还有金色垂柳，lose 下小雨。host 是弹窗，画在结算框后面
+  function result(host, kind) {
+    stopResult();
+    const box = host.querySelector('.modal-box');
+    if (calm.matches || !box) return;
+    setup(host);
+    if (!W || !H) return;
+    retire();
+    ambientHost = host;
+    host.classList.add(kind === 'lose' ? 'fx-rain' : 'fx-night');
+    const grand = kind === 'grand';
+    const wet = { drops: 0, splash: 0 };
+    let next = 0;
+    let left = Math.random() < 0.5;
+    let salvo = 3;   // 一打开先左右各连放两发
+    ambient = dt => {
+      if (host.clientWidth !== W || host.clientHeight !== H) setup(host);
+      if (kind === 'lose') return drizzle(box, dt, wet);
+      next -= dt;
+      if (next > 0) return;
+      left = !left;
+      rocket(box, left, grand);
+      next = salvo-- > 0 ? 0.15 : grand ? rnd([0.28, 0.45]) : rnd([0.35, 0.6]);
+    };
+    run();
+  }
+
+  // 结算框关掉：不再放新的，天上还没散的火花、雨丝自己落完
+  function stopResult() {
+    if (!ambientHost) return;
+    ambientHost.classList.remove('fx-night', 'fx-rain');
+    ambientHost = null;
+    ambient = null;
+    gen++;
+    tracks.length = 0;
+  }
+
+  // 打过 A 的开场，cup 是从天而降的奖杯：落地那一刻炸出金币、彩纸和金光，两边礼炮跟着喷彩带，
+  // 之后金粉一直往下飘；开场结束时 result() 接着放烟花
+  function champion(host, cup) {
+    stopResult();
+    if (calm.matches) return;
+    setup(host);
+    if (!W || !H) return;
+    retire();
+    later(600, () => {
+      const o = layer.getBoundingClientRect();
+      const r = cup.getBoundingClientRect();
+      const x = r.left + r.width / 2 - o.left;
+      const y = r.top + r.height / 2 - o.top;
+      burst(x, y, 1, { t: 'glow', c: ['#fff6c2'], v: [0, 0], life: [0.3, 0.4], s: [110, 130] });
+      burst(x, y, 50, { t: 'coin', c: GOLD, v: [300, 850], drag: 1.2, g: 640, life: [1.4, 2], s: [9, 14], spin: 10, up: -300 });
+      burst(x, y, 80, { t: 'chip', c: CONFETTI, v: [250, 900], drag: 1.6, g: 380, life: [1.8, 2.6], s: [4, 7], spin: 14, up: -240 });
+      burst(x, y, 60, { t: 'spark', c: GOLD, v: [400, 1100], drag: 2.4, g: 300, life: [0.5, 1], s: [1.6, 3.4] });
+    });
+    later(950, () => {
+      for (const left of [true, false]) {
+        burst(left ? 0 : W, H, 70, { t: 'chip', c: CONFETTI, v: [800, 1400], ang: left ? -Math.PI / 3 : -Math.PI * 2 / 3, spread: 0.5, drag: 1.5, g: 420, life: [2, 3], s: [4, 7], spin: 14 });
+      }
+    });
+    track((k, dt) => {
+      if (k > 0.2 && Math.random() < dt * 24) burst(Math.random() * W, -8, 1, { t: 'glow', c: GOLD, v: [40, 90], ang: Math.PI / 2, spread: 0.5, g: 20, life: [2.2, 3.2], s: [2.5, 4.5] });
+    }, 3400);
+  }
+
   function clear() {
+    stopResult();
     gen++;
     parts.length = 0;
     tracks.length = 0;
@@ -772,5 +925,41 @@ const FX = (() => {
     SOUND[k](ac, busOf(ac), ac.currentTime + 0.02, pattern);
   }
 
-  return { kind, length, loud, show, sound, clear };
+  // 打过 A 的号角：小军鼓滚奏，奖杯落地时铜管"当当当—当—当—当——"，最后一个长和弦配定音鼓、镲和铃声
+  function fanfare(ac) {
+    if (ac.state === 'suspended') ac.resume();
+    const b = busOf(ac);
+    const at = ac.currentTime + 0.05;
+    for (let t = 0; t < 0.5; t += 0.045 - t * 0.03) hiss(ac, b, { at: at + t, dur: 0.05, vol: 0.1 + t * 0.55, f: 2000, q: 0.7 });
+    // tone() 的音一起就往下衰减，像敲出来的；铜管要吹住，这里单独接：起音、保持、再收
+    const horn = (fs, t, dur, vol = 0.06) => fs.forEach(f => {
+      const o = ac.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = f;
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      ramp(lp.frequency, at + t, [[0, 600], [0.06, 3200], [dur, 1300]], true);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, at + t);
+      g.gain.exponentialRampToValueAtTime(vol, at + t + 0.03);
+      g.gain.linearRampToValueAtTime(vol * 0.7, at + t + dur * 0.75);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + t + dur);
+      o.connect(lp).connect(g).connect(b.in);
+      o.start(at + t);
+      o.stop(at + t + dur + 0.05);
+    });
+    const C = [262, 330, 392, 523];
+    tone(ac, b, { at: at + 0.55, dur: 0.7, vol: 0.6, f: [[0, 98], [0.7, 82]], drive: 3 });
+    horn(C, 0.55, 0.15);
+    horn(C, 0.73, 0.15);
+    horn(C, 0.91, 0.15);
+    horn([349, 440, 523, 698], 1.09, 0.4);
+    horn([392, 494, 587, 784], 1.52, 0.32);
+    horn([523, 659, 784, 1047], 1.88, 1.7, 0.07);
+    tone(ac, b, { at: at + 1.88, dur: 0.9, vol: 0.7, f: [[0, 131], [0.9, 98]], drive: 3 });
+    hiss(ac, b, { at: at + 1.88, dur: 2, vol: 0.32, type: 'highpass', f: 5500 });
+    [1047, 1319, 1568, 2093, 2637].forEach((f, i) => strike(ac, b, f, at + 2 + i * 0.07, 0.09, { ratio: 2.76, ring: 0.9, click: false }));
+  }
+
+  return { kind, length, loud, show, sound, clear, result, stopResult, champion, fanfare };
 })();
