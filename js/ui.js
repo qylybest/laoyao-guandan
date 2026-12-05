@@ -53,7 +53,7 @@ const UI = (() => {
     d.dataset.id = c.id;
     if (joker) {
       const big = c.rank === Cards.BJ;
-      d.innerHTML = `<div class="cc-top"><span class="cc-rank">${big ? '大王' : '小王'}</span></div><div class="cc-big">👑</div>`;
+      d.innerHTML = `<div class="cc-top"><span class="cc-rank">${big ? '大' : '小'}</span><span class="cc-rank">王</span></div><div class="cc-pic"></div>`;
     } else {
       const r = Cards.rankText(c.rank);
       const s = Cards.SUIT_SYMBOL[c.suit];

@@ -832,11 +832,21 @@ img { -webkit-user-drag: none; pointer-events: none; }
 .cc-rank.ten { letter-spacing: -.12em; font-size: calc(var(--cw) * .44); }
 .cc-suit { font-size: calc(var(--cw) * .36); }
 .cc-big { position: absolute; right: calc(var(--cw) * .08); bottom: calc(var(--cw) * .02); font-size: calc(var(--cw) * .78); line-height: 1; }
-.card.joker .cc-rank { font-family: inherit; font-size: calc(var(--cw) * .34); letter-spacing: 0; }
-.card.joker .cc-big { font-size: calc(var(--cw) * .6); right: calc(var(--cw) * .12); bottom: calc(var(--cw) * .12); }
-.card.joker.big { color: var(--red); background: linear-gradient(180deg, #fffaf0, #ffe9c2); }
-.card.joker.small { color: #23304d; background: linear-gradient(180deg, #ffffff, #e6eefc); }
-.card.joker.small .cc-big { filter: grayscale(1) contrast(1.15) brightness(1.05); }
+/* 大小王：左上写“大王 / 小王”，右下一个小丑，小王用同一个小丑的黑白版。
+   手牌竖着叠，字横排在露出的那一截里；出牌区和贡牌横着叠，字竖排在露出的左边那一条里 */
+.card.joker .cc-rank {
+  font-family: inherit; font-size: calc(var(--cw) * .34); letter-spacing: 0;
+  -webkit-text-stroke: .035em currentColor; /* 中文字体最粗也比 Arial Black 细，描一圈跟别的点数一样粗 */
+}
+.hand .card.joker .cc-rank { font-size: min(calc(var(--cw) * .34), calc(var(--step) * .8)); }
+.played-cards .card.joker .cc-top, .tribute .card.joker .cc-top { flex-direction: column; line-height: 1.02; }
+.cc-pic {
+  position: absolute; right: calc(var(--cw) * .01); bottom: calc(var(--cw) * .03);
+  width: calc(var(--cw) * .96); height: calc(var(--cw) * .89);
+  background: url(../img/joker.webp) center bottom / contain no-repeat;
+}
+.played-cards .cc-pic, .tribute .cc-pic { right: calc(var(--cw) * .02); bottom: calc(var(--cw) * .06); width: calc(var(--cw) * .84); height: calc(var(--cw) * .78); }
+.card.joker.small .cc-pic { filter: grayscale(1) contrast(1.15); }
 .card.level { box-shadow: inset 0 0 0 calc(var(--cw) * .045) #f5b400, 0 .15rem .35rem rgba(0, 40, 45, .32); }
 .card.wild { background: linear-gradient(180deg, #fffbe6, #ffe9a8); }
 .cc-badge {
