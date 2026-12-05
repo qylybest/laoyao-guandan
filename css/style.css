@@ -505,28 +505,187 @@ img { -webkit-user-drag: none; pointer-events: none; }
 .toast.info { background: linear-gradient(180deg, rgba(30, 122, 150, .96), rgba(12, 76, 100, .96)); }
 .actions:has(~ .toast.show) .turn-tip { visibility: hidden; }
 
-/* 炸弹特效 */
-.fx {
-  position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%);
-  font-size: 7rem; font-weight: 900; letter-spacing: .4rem; white-space: nowrap; color: #fff3a0;
-  text-shadow: 0 0 1.4rem #ff5a00, 0 .4rem 0 #b3170f, 0 .7rem 1.4rem rgba(0, 0, 0, .5);
-  pointer-events: none; z-index: 25; animation: fx 1.3s ease-out forwards;
+/* ============ 牌型特效 ============ */
+/* 画布压在光效上面、大字下面：火花能飞过火球和光环，又不挡字 */
+.fx-layer { position: absolute; inset: 0; pointer-events: none; z-index: 25; overflow: hidden; }
+.fx-canvas, .fx-scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fx-canvas { z-index: 1; }
+.fx-scene { transition: opacity .18s; }
+.fx-scene.fx-leave { opacity: 0; }
+.fx-scene > div { position: absolute; }
+
+/* 闪光、火球、光环都以刚打出的那几张牌为中心（--x、--y） */
+.fx-flash {
+  inset: 0; opacity: 0; animation: fx-fade .5s ease-out forwards;
+  background: radial-gradient(circle at var(--x) var(--y), rgba(255, 252, 228, .95), rgba(255, 186, 76, .6) 9%, rgba(255, 80, 24, .22) 28%, rgba(255, 80, 24, 0) 56%);
 }
-.fx.sflush { color: #d6f6ff; text-shadow: 0 0 1.4rem #00a8ff, 0 .4rem 0 #0b4f9e, 0 .7rem 1.4rem rgba(0, 0, 0, .5); }
-.fx.jokerbomb { font-size: 9rem; color: #ffe066; text-shadow: 0 0 2rem #ff2d55, 0 .5rem 0 #8e0b2c, 0 .8rem 1.6rem rgba(0, 0, 0, .55); }
-@keyframes fx {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2); }
-  18% { opacity: 1; transform: translate(-50%, -50%) scale(.92); }
-  30% { transform: translate(-50%, -50%) scale(1); }
-  78% { opacity: 1; }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.15); }
+.fx-jokerbomb .fx-flash {
+  animation-duration: .8s;
+  background: radial-gradient(circle at var(--x) var(--y), #fffbe6, rgba(255, 216, 74, .8) 16%, rgba(255, 160, 0, .28) 40%, rgba(255, 160, 0, 0) 72%);
 }
+.fx-sflush .fx-flash {
+  background: radial-gradient(circle at var(--x) var(--y), rgba(255, 255, 255, .95), rgba(160, 220, 255, .5) 14%, rgba(255, 120, 220, .2) 34%, rgba(255, 120, 220, 0) 60%);
+}
+.fx-fireball {
+  left: var(--x); top: var(--y); width: 18rem; height: 18rem; margin: -9rem 0 0 -9rem; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, #fff 0, #fff3b0 14%, #ffc23a 30%, #ff7a1f 47%, rgba(226, 38, 20, .7) 61%, rgba(150, 20, 10, 0) 71%);
+  animation: fx-fireball .75s ease-out forwards;
+}
+.fx-big .fx-fireball { width: 26rem; height: 26rem; margin: -13rem 0 0 -13rem; }
+.fx-sflush .fx-fireball {
+  background: radial-gradient(circle, #fff 0, #fffbe0 12%, #fff36b 22%, #ff9a5a 32%, #ff5f9e 42%, #b07cff 52%, rgba(90, 209, 255, .75) 61%, rgba(90, 209, 255, 0) 71%);
+}
+.fx-ring {
+  left: var(--x); top: var(--y); width: 10rem; height: 10rem; margin: -5rem 0 0 -5rem; border-radius: 50%; opacity: 0;
+  border: .4rem solid rgba(255, 240, 190, .95);
+  box-shadow: 0 0 1.2rem rgba(255, 170, 60, .9), inset 0 0 1.2rem rgba(255, 170, 60, .7);
+  animation: fx-ring .8s cubic-bezier(.2, .7, .3, 1) both;
+}
+.fx-big .fx-ring { --ring: 9; }
+.fx-jokerbomb .fx-ring { --ring: 10; border-color: rgba(255, 228, 120, .95); box-shadow: 0 0 1.5rem rgba(255, 200, 40, .9), inset 0 0 1.5rem rgba(255, 60, 90, .6); }
+.fx-sflush .fx-ring { border-color: rgba(255, 255, 255, .9); box-shadow: 0 0 1.2rem rgba(120, 200, 255, .9), inset 0 0 1.2rem rgba(255, 110, 220, .7); }
+.fx-ring.fx-pop, .fx-ring.fx-soft {
+  --ring: 2.4; width: 7rem; height: 7rem; margin: -3.5rem 0 0 -3.5rem; animation-duration: .55s;
+  border: .3rem solid rgba(255, 236, 150, .95); box-shadow: 0 0 1rem rgba(255, 200, 60, .9);
+}
+.fx-vignette { inset: 0; opacity: 0; box-shadow: inset 0 0 10rem 3rem rgba(255, 30, 0, .6); animation: fx-fade 1s ease-out forwards; }
+.fx-dim {
+  inset: 0; opacity: 0; animation: fx-dim 2.4s ease-out forwards;
+  background: radial-gradient(circle at var(--x) var(--y), rgba(60, 20, 0, .2), rgba(20, 0, 34, .62) 75%);
+}
+.fx-glow {
+  inset: 0; opacity: 0; animation: fx-fade 1.3s ease-out .3s forwards;
+  background: radial-gradient(circle at var(--x) var(--y), rgba(255, 220, 120, .38), rgba(255, 190, 60, 0) 60%);
+}
+.fx-crown { left: 0; top: 0; width: 7.5rem; filter: drop-shadow(0 0 .8rem rgba(255, 214, 60, .95)); transition: opacity .2s; }
+.fx-crown.fx-gone { opacity: 0; }
+.fx-plane { left: 0; top: 0; width: 14rem; filter: drop-shadow(0 .8rem .6rem rgba(0, 40, 60, .3)); }
+.fx-crown svg, .fx-plane svg { display: block; width: 100%; height: auto; }
+.fx-speed {
+  left: 0; height: .28rem; border-radius: .3rem; opacity: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .9));
+  animation: fx-speed .6s linear both;
+}
+
+/* 大字：底下一层描边和光晕，上面一层渐变字；本体文字透明，只负责撑开大小 */
+.fx-title {
+  z-index: 2; left: 50%; top: 42%; transform: translate(-50%, -50%);
+  font-size: 6.2rem; font-weight: 900; letter-spacing: .3rem; line-height: 1.2; white-space: nowrap; color: transparent;
+  --fill: linear-gradient(180deg, #fffbe0 10%, #ffe066 38%, #ffa51f 62%, #f0421a 92%);
+  --edge: #6b1200;
+  --halo: rgba(255, 110, 0, .85);
+  animation: fx-slam 1.4s ease-out both;
+}
+.fx-title::before, .fx-title::after { content: attr(data-text); position: absolute; left: 0; top: 0; }
+.fx-title::before {
+  color: var(--edge); -webkit-text-stroke: .5rem var(--edge);
+  text-shadow: 0 .45rem 0 var(--edge), 0 0 2rem var(--halo), 0 1rem 1.6rem rgba(0, 0, 0, .45);
+}
+.fx-title::after { background: var(--fill); -webkit-background-clip: text; background-clip: text; }
+.fx-t-jokerbomb { font-size: 7rem; --fill: linear-gradient(180deg, #fffdf0 6%, #ffe58a 34%, #ffc21a 56%, #e88a00 90%); --edge: #8a0f2a; --halo: rgba(255, 200, 40, .95); }
+.fx-t-sflush { --fill: linear-gradient(90deg, #ff6b6b, #ffc04d 22%, #fff36b 40%, #6bff9e 58%, #5ad1ff 78%, #c08cff); --edge: #1d2a6b; --halo: rgba(120, 200, 255, .9); }
+.fx-t-plate { --fill: linear-gradient(180deg, #ffffff 12%, #dce9f5 44%, #8fa9c2 58%, #eef6ff 88%); --edge: #123a5a; --halo: rgba(120, 200, 255, .8); animation-name: fx-swoosh; }
+.fx-t-tube { font-size: 5.6rem; --fill: linear-gradient(180deg, #fffbe6, #ffd95a 50%, #ff9f1a); --edge: #7a3d00; --halo: rgba(255, 190, 60, .8); animation-name: fx-drop; }
+.fx-t-straight { font-size: 5.6rem; --fill: linear-gradient(180deg, #f4fff0, #a8ff7a 48%, #2fcf6b); --edge: #0d4a2a; --halo: rgba(110, 255, 160, .8); animation-name: fx-swoosh; }
+
+/* 刚打出的牌跟着牌型动：炸弹乱抖，顺子依次跳，三连对、钢板一组一组往上跳 */
+.played-cards .card.fx-quake { animation: pop .25s ease-out, fx-quake .6s .05s ease-out; }
+.played-cards .card.fx-wave { animation: pop .25s ease-out, fx-hop .42s calc(.2s + var(--i) * 80ms) ease-out; }
+.played-cards .card.fx-pairs { animation: pop .25s ease-out, fx-step .42s calc(.22s + var(--g) * 160ms) ease-out; }
+.played-cards .card.fx-lift { --glow: rgba(140, 210, 255, .9); animation: pop .25s ease-out, fx-step .45s calc(.3s + var(--g) * 140ms) ease-out; }
+.played-cards .card.fx-prism { animation: pop .25s ease-out, fx-quake .6s .05s ease-out, fx-prism .9s calc(.6s + var(--i) * 60ms) ease-out; }
+.played-cards .card.fx-crowned { --glow: rgba(255, 210, 50, .95); animation: pop .25s ease-out, fx-hop .7s .56s ease-out; }
+.played-cards .card.fx-hop { --glow: rgba(255, 210, 80, .85); animation: pop .25s ease-out, fx-hop .4s .2s ease-out; }
+
+@keyframes fx-fade { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fx-dim { 0% { opacity: 0; } 12%, 72% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fx-fireball {
+  0% { opacity: 1; transform: scale(.1); }
+  32% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.35); }
+}
+@keyframes fx-ring { 0% { opacity: 1; transform: scale(.15); } 100% { opacity: 0; transform: scale(var(--ring, 6)); } }
+@keyframes fx-speed { 0% { opacity: 0; transform: translateX(-60vw); } 25% { opacity: .9; } 100% { opacity: 0; transform: translateX(120vw); } }
+@keyframes fx-slam {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(2.6); }
+  12% { opacity: 1; transform: translate(-50%, -50%) scale(.9); }
+  20% { transform: translate(-50%, -50%) scale(1.06); }
+  28% { transform: translate(-50%, -50%) scale(1); }
+  82% { opacity: 1; transform: translate(-50%, -50%) scale(1.03); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.12); }
+}
+@keyframes fx-swoosh {
+  0% { opacity: 0; transform: translate(-50%, -50%) translateX(-45vw) skewX(-24deg); }
+  20% { opacity: 1; transform: translate(-50%, -50%) translateX(2vw) skewX(10deg); }
+  30% { transform: translate(-50%, -50%) skewX(0); }
+  82% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-50%, -50%) translateX(6vw); }
+}
+@keyframes fx-drop {
+  0% { opacity: 0; transform: translate(-50%, -50%) translateY(-30vh); }
+  22% { opacity: 1; transform: translate(-50%, -50%) scale(1.08, .9); }
+  32% { transform: translate(-50%, -50%) scale(.96, 1.05); }
+  42% { transform: translate(-50%, -50%) scale(1); }
+  82% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-50%, -50%) translateY(-1rem); }
+}
+@keyframes fx-quake {
+  12% { transform: translate(-.25rem, -.4rem) rotate(-6deg); box-shadow: 0 0 0 .18rem #ffe08a, 0 0 1.6rem .5rem rgba(255, 90, 0, .9); }
+  28% { transform: translate(.3rem, .1rem) rotate(5deg); }
+  44% { transform: translate(-.2rem, .15rem) rotate(-3deg); box-shadow: 0 0 0 .14rem #ffd23f, 0 0 1.2rem .3rem rgba(255, 90, 0, .7); }
+  62% { transform: translate(.12rem, -.08rem) rotate(1.5deg); }
+}
+@keyframes fx-hop {
+  40% { transform: translateY(-1.5rem) scale(1.06); box-shadow: 0 0 0 .15rem #fff, 0 0 1.4rem .4rem var(--glow, rgba(120, 255, 170, .85)); }
+}
+@keyframes fx-step {
+  40% { transform: translateY(calc(-1rem - var(--g) * .7rem)) scale(1.05); box-shadow: 0 0 0 .15rem #fff, 0 0 1.4rem .4rem var(--glow, rgba(255, 200, 60, .9)); }
+}
+@keyframes fx-prism {
+  18% { transform: translateY(-1rem); box-shadow: 0 0 0 .15rem #fff, 0 0 1.4rem .45rem #ff5f6d; }
+  36% { box-shadow: 0 0 0 .15rem #fff, 0 0 1.4rem .45rem #ffc371; }
+  54% { transform: translateY(-.4rem); box-shadow: 0 0 0 .15rem #fff, 0 0 1.4rem .45rem #6bff9e; }
+  72% { box-shadow: 0 0 0 .15rem #fff, 0 0 1.4rem .45rem #5ad1ff; }
+  88% { box-shadow: 0 0 0 .15rem #fff, 0 0 1.4rem .45rem #b07cff; }
+}
+
 #table.shake { animation: shake .45s; }
+#table.shake-soft { animation: shake-soft .4s; }
+#table.shake-hard { animation: shake-hard .55s; }
+#table.shake-huge { animation: shake-huge .8s; }
 @keyframes shake {
   20% { transform: translate(-.4rem, .2rem); }
   40% { transform: translate(.4rem, -.2rem); }
   60% { transform: translate(-.3rem, .1rem); }
   80% { transform: translate(.2rem, 0); }
+}
+@keyframes shake-hard {
+  10% { transform: translate(-.7rem, .35rem) rotate(-.4deg); }
+  25% { transform: translate(.75rem, -.4rem) rotate(.45deg); }
+  40% { transform: translate(-.55rem, .3rem) rotate(-.3deg); }
+  55% { transform: translate(.5rem, -.2rem) rotate(.25deg); }
+  70% { transform: translate(-.3rem, .15rem); }
+  85% { transform: translate(.2rem, -.08rem); }
+}
+@keyframes shake-soft {
+  25% { transform: translate(-.18rem, .08rem); }
+  50% { transform: translate(.16rem, -.06rem); }
+  75% { transform: translate(-.1rem, .04rem); }
+}
+@keyframes shake-huge {
+  8% { transform: translate(-1rem, .5rem) rotate(-.6deg); }
+  18% { transform: translate(1.1rem, -.6rem) rotate(.7deg); }
+  30% { transform: translate(-.9rem, .45rem) rotate(-.5deg); }
+  42% { transform: translate(.8rem, -.35rem) rotate(.4deg); }
+  56% { transform: translate(-.5rem, .25rem) rotate(-.2deg); }
+  70% { transform: translate(.35rem, -.15rem); }
+  85% { transform: translate(-.15rem, .06rem); }
+}
+
+/* 系统开了"减少动态效果"：只留大字淡入淡出，不震屏 */
+@media (prefers-reduced-motion: reduce) {
+  .fx-title { animation: fx-fade 1.4s ease-out both; }
+  #table.shake, #table.shake-soft, #table.shake-hard, #table.shake-huge { animation: none; }
 }
 
 /* 操作按钮 */
@@ -799,15 +958,15 @@ img { -webkit-user-drag: none; pointer-events: none; }
 .mini.red { color: var(--red); }
 .mini.wild { background: #ffe9a8; }
 
-.set-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .4rem 0; border-bottom: .1rem dashed #e2c88a; font-size: 1.8rem; font-weight: 800; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-bottom: .1rem dashed #e2c88a; font-size: 1.8rem; font-weight: 800; }
 .seg { display: flex; gap: .5rem; }
 .seg button {
-  min-width: 6.2rem; height: 3.6rem; border-radius: 1.8rem; font-size: 1.6rem; font-weight: 800;
+  min-width: 6.2rem; height: 3.1rem; border-radius: 1.8rem; font-size: 1.6rem; font-weight: 800;
   background: linear-gradient(180deg, #fffaf0, #f3e3bb); color: #6b4a1a; border: .15rem solid #e2c88a; box-shadow: 0 .2rem 0 #d9bd7e;
 }
 .seg button.on { background: var(--glass), linear-gradient(180deg, #ffe680, #ffa21f); color: #5a2600; border-color: #fff; box-shadow: 0 .2rem 0 #c46a00; }
 .name-input {
-  width: 14rem; height: 3.6rem; border-radius: 1rem; border: .15rem solid #e2c88a;
+  width: 14rem; height: 3.1rem; border-radius: 1rem; border: .15rem solid #e2c88a;
   font-size: 1.7rem; padding: 0 1rem; color: #3a2410; background: #fff;
 }
 .choose-list { display: flex; flex-direction: column; gap: 1rem; align-items: center; }
@@ -817,8 +976,9 @@ img { -webkit-user-drag: none; pointer-events: none; }
   .played-cards .card { --cw: 3.4rem; --ch: 4.7rem; margin-left: -1.25rem; }
   .modal-box { padding-top: 1rem; }
   .m-buttons { margin-top: .6rem; padding-top: .6rem; }
-  .set-row { padding: .25rem 0; }
-  .seg button { height: 3.2rem; }
+  .set-row { padding: .15rem 0; }
+  .seg button { height: 2.9rem; }
+  .name-input { height: 3rem; }
 }
 /* 窄而矮的手机横屏：玩家信息上移，中央操作带压缩，三层内容互不遮挡 */
 @media (max-width: 1100px) and (max-height: 500px) {
