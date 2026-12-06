@@ -758,7 +758,8 @@ const FX = (() => {
     const noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    b = { in: comp, noise, curves: {} };
+    const bytes = Uint8Array.from(atob(SFX_CLIPS.bomb), c => c.charCodeAt(0));
+    b = { in: comp, noise, curves: {}, bomb: new Promise((resolve, reject) => ac.decodeAudioData(bytes.buffer, resolve, reject)) };
     buses.set(ac, b);
     return b;
   }
@@ -841,20 +842,23 @@ const FX = (() => {
     if (o.click !== false) hiss(ac, b, { at, dur: 0.02, vol: vol * 0.6, f: 3000, q: 0.8 });
   }
 
-  // 炸开那一下要脆：全频的"啪"、中高频的爆裂、从亮往暗关的气浪在前，带失真的低频"咚"垫在底下。
-  // 低频不能给太响：特效总线按最响的成分整体压限，低频一重，清脆的部分就跟着被压闷了
+  // 炸弹放实录的炮声：合成的爆炸带碎屑声，手机上听着像鞭炮滋滋响。
+  // 大炸弹隔一拍再放一遍、低一点，像连环炸。录音解码要几毫秒，赶不上就晚一点放
   function boom(ac, b, at, big) {
-    const len = big ? 0.8 : 0.55;
-    const air = big ? 1 : 0.75;
-    hiss(ac, b, { at, dur: 0.08, vol: 1, type: 'highpass', f: 400, attack: 0.001 });
-    hiss(ac, b, { at, dur: 0.25, vol: 0.8, f: [[0, 3200], [0.25, 900]], q: 0.8, attack: 0.002 });
-    hiss(ac, b, { at, dur: air, vol: 0.8, type: 'lowpass', f: [[0, 7000], [0.12, 2600], [air, 260]], q: 0.7, attack: 0.003, drive: 3 });
-    tone(ac, b, { at, dur: len, vol: 0.5, f: [[0, 170], [0.08, 70], [len, 40]], drive: 6 });
-    hiss(ac, b, { at: at + 0.02, dur: big ? 1.7 : 1.2, vol: 0.3, type: 'lowpass', f: [[0, 800], [1.1, 70]], attack: 0.03 });
-    // 碎屑噼里啪啦，左右散开
-    for (let i = 0; i < (big ? 30 : 20); i++) {
-      hiss(ac, b, { at: at + 0.04 + Math.random() * (big ? 1.1 : 0.8), dur: 0.01 + Math.random() * 0.03, vol: 0.2 + Math.random() * 0.35, f: 1500 + Math.random() * 5500, q: 1.5, pan: Math.random() * 1.6 - 0.8 });
-    }
+    b.bomb.then(buf => {
+      const t = Math.max(at, ac.currentTime);
+      const hit = (dt, vol, rate) => {
+        const src = ac.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = rate;
+        const g = ac.createGain();
+        g.gain.value = vol;
+        src.connect(g).connect(b.in);
+        src.start(t + dt);
+      };
+      hit(0, 2, 1);
+      if (big) hit(0.16, 1.5, 0.85);
+    }, () => {});
   }
 
   // 钢板相撞的"当"：几个不成倍数的泛音
@@ -868,13 +872,6 @@ const FX = (() => {
   const SOUND = {
     bomb(ac, b, at, p) {
       boom(ac, b, at, isBig(p));
-      // 六张以上隔一拍再炸一声、低一点，听着像连环炸
-      if (isBig(p)) {
-        const t = at + 0.16;
-        hiss(ac, b, { at: t, dur: 0.07, vol: 0.65, type: 'highpass', f: 400, attack: 0.001 });
-        hiss(ac, b, { at: t, dur: 0.7, vol: 0.65, type: 'lowpass', f: [[0, 5000], [0.1, 1800], [0.7, 200]], q: 0.7, attack: 0.003, drive: 3 });
-        tone(ac, b, { at: t, dur: 0.7, vol: 0.4, f: [[0, 130], [0.1, 55], [0.7, 32]], drive: 6 });
-      }
     },
     jokerbomb(ac, b, at) {
       // 金冠飞来时一路往上蹿的呼啸，砸到的那一刻炸开
