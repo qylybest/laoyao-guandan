@@ -789,24 +789,25 @@ const FX = (() => {
     }
   }
 
+  function saturate(ac, b, node, k) {
+    if (!b.curves[k]) {
+      const c = new Float32Array(1024);
+      for (let i = 0; i < 1024; i++) c[i] = Math.tanh(k * (i / 511.5 - 1)) / Math.tanh(k);
+      b.curves[k] = c;
+    }
+    const ws = ac.createWaveShaper();
+    ws.curve = b.curves[k];
+    ws.oversample = '2x';
+    return node.connect(ws);
+  }
+
   // 一个音。drive 给低频加失真：手机小喇叭放不出几十赫兹，靠失真出来的泛音才听得见"轰"
   function tone(ac, b, o) {
     const osc = ac.createOscillator();
     osc.type = o.type || 'sine';
     ramp(osc.frequency, o.at, o.f, true);
     let node = osc;
-    if (o.drive) {
-      const k = o.drive;
-      if (!b.curves[k]) {
-        const c = new Float32Array(1024);
-        for (let i = 0; i < 1024; i++) c[i] = Math.tanh(k * (i / 511.5 - 1)) / Math.tanh(k);
-        b.curves[k] = c;
-      }
-      const ws = ac.createWaveShaper();
-      ws.curve = b.curves[k];
-      ws.oversample = '2x';
-      node = node.connect(ws);
-    }
+    if (o.drive) node = saturate(ac, b, node, o.drive);
     if (o.lp) {
       const f = ac.createBiquadFilter();
       f.type = 'lowpass';
@@ -818,7 +819,7 @@ const FX = (() => {
     osc.stop(o.at + o.dur + 0.05);
   }
 
-  // 一段滤过的噪声：爆裂、呼啸、镲片、碎屑都是它
+  // 一段滤过的噪声：爆裂、呼啸、镲片、碎屑都是它。drive 加失真，爆炸的气浪听着更"炸"
   function hiss(ac, b, o) {
     const src = ac.createBufferSource();
     src.buffer = b.noise;
@@ -826,7 +827,9 @@ const FX = (() => {
     f.type = o.type || 'bandpass';
     ramp(f.frequency, o.at, o.f, true);
     f.Q.value = o.q || 1;
-    envelope(ac, b, src.connect(f), o);
+    let node = src.connect(f);
+    if (o.drive) node = saturate(ac, b, node, o.drive);
+    envelope(ac, b, node, o);
     src.start(o.at, Math.random() * (2 - Math.min(o.dur, 1.9)));
     src.stop(o.at + o.dur + 0.05);
   }
@@ -838,15 +841,19 @@ const FX = (() => {
     if (o.click !== false) hiss(ac, b, { at, dur: 0.02, vol: vol * 0.6, f: 3000, q: 0.8 });
   }
 
+  // 炸开那一下要脆：全频的"啪"、中高频的爆裂、从亮往暗关的气浪在前，带失真的低频"咚"垫在底下。
+  // 低频不能给太响：特效总线按最响的成分整体压限，低频一重，清脆的部分就跟着被压闷了
   function boom(ac, b, at, big) {
     const len = big ? 0.8 : 0.55;
-    hiss(ac, b, { at, dur: 0.07, vol: 0.9, type: 'highpass', f: 1600 });
-    tone(ac, b, { at, dur: len, vol: 1, f: [[0, 150], [len, 40]], drive: 5 });
-    hiss(ac, b, { at, dur: big ? 0.7 : 0.5, vol: 0.8, f: [[0, 1000], [0.5, 160]], q: 0.7 });
-    hiss(ac, b, { at: at + 0.01, dur: big ? 1.7 : 1.1, vol: 0.5, type: 'lowpass', f: [[0, 600], [1.1, 60]], attack: 0.02 });
-    // 碎屑噼里啪啦
-    for (let i = 0; i < (big ? 16 : 9); i++) {
-      hiss(ac, b, { at: at + 0.08 + Math.random() * (big ? 0.9 : 0.6), dur: 0.02 + Math.random() * 0.03, vol: 0.1 + Math.random() * 0.2, f: 2200 + Math.random() * 3000, q: 2 });
+    const air = big ? 1 : 0.75;
+    hiss(ac, b, { at, dur: 0.08, vol: 1, type: 'highpass', f: 400, attack: 0.001 });
+    hiss(ac, b, { at, dur: 0.25, vol: 0.8, f: [[0, 3200], [0.25, 900]], q: 0.8, attack: 0.002 });
+    hiss(ac, b, { at, dur: air, vol: 0.8, type: 'lowpass', f: [[0, 7000], [0.12, 2600], [air, 260]], q: 0.7, attack: 0.003, drive: 3 });
+    tone(ac, b, { at, dur: len, vol: 0.5, f: [[0, 170], [0.08, 70], [len, 40]], drive: 6 });
+    hiss(ac, b, { at: at + 0.02, dur: big ? 1.7 : 1.2, vol: 0.3, type: 'lowpass', f: [[0, 800], [1.1, 70]], attack: 0.03 });
+    // 碎屑噼里啪啦，左右散开
+    for (let i = 0; i < (big ? 30 : 20); i++) {
+      hiss(ac, b, { at: at + 0.04 + Math.random() * (big ? 1.1 : 0.8), dur: 0.01 + Math.random() * 0.03, vol: 0.2 + Math.random() * 0.35, f: 1500 + Math.random() * 5500, q: 1.5, pan: Math.random() * 1.6 - 0.8 });
     }
   }
 
@@ -861,10 +868,12 @@ const FX = (() => {
   const SOUND = {
     bomb(ac, b, at, p) {
       boom(ac, b, at, isBig(p));
-      // 六张以上再补一声更低的，听着像连环炸
+      // 六张以上隔一拍再炸一声、低一点，听着像连环炸
       if (isBig(p)) {
-        tone(ac, b, { at: at + 0.13, dur: 0.7, vol: 0.9, f: [[0, 110], [0.7, 32]], drive: 6 });
-        hiss(ac, b, { at: at + 0.13, dur: 0.6, vol: 0.6, f: [[0, 700], [0.6, 120]], q: 0.7 });
+        const t = at + 0.16;
+        hiss(ac, b, { at: t, dur: 0.07, vol: 0.65, type: 'highpass', f: 400, attack: 0.001 });
+        hiss(ac, b, { at: t, dur: 0.7, vol: 0.65, type: 'lowpass', f: [[0, 5000], [0.1, 1800], [0.7, 200]], q: 0.7, attack: 0.003, drive: 3 });
+        tone(ac, b, { at: t, dur: 0.7, vol: 0.4, f: [[0, 130], [0.1, 55], [0.7, 32]], drive: 6 });
       }
     },
     jokerbomb(ac, b, at) {

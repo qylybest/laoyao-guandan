@@ -192,12 +192,12 @@ const UI = (() => {
     }
   }
 
-  // 一局结束时亮出没出完的牌。左右两家超过 14 张就分两行，两家的牌才不会在桌子中间叠在一起
+  // 一局结束时亮出没出完的牌。左右两家超过 10 张就分行，两家的牌才不会在桌子中间叠在一起
   function revealHand(p, cards, level) {
     const box = el.played[p];
     box.innerHTML = '';
     const sorted = Cards.sortCards(cards, level);
-    const per = p === 2 ? sorted.length : Math.ceil(sorted.length / Math.ceil(sorted.length / 14));
+    const per = p === 2 ? sorted.length : Math.ceil(sorted.length / Math.ceil(sorted.length / 10));
     for (let i = 0; i < sorted.length; i += per) {
       const wrap = document.createElement('div');
       wrap.className = 'played-cards reveal';
