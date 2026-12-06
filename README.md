@@ -4,7 +4,7 @@
 
 支持 **Android、Windows 和浏览器**，同一套规则与界面跨平台维护。
 
-> 当前版本：**1.3.1**　｜　[下载最新版安装包](https://github.com/qylybest/laoyao-guandan/releases/latest)　｜　[查看完整更新日志](CHANGELOG.md)
+> 当前版本：**1.3.2**　｜　[下载最新版安装包](https://github.com/qylybest/laoyao-guandan/releases/latest)　｜　[查看完整更新日志](CHANGELOG.md)
 
 ## 为什么做这个游戏
 
@@ -170,6 +170,7 @@ release/windows/老姚掼蛋-<版本>-x64-免安装版.exe
 │   ├── game.js             # 牌局状态与规则流程
 │   ├── ai.js               # 电脑玩家决策
 │   ├── sorter.js           # 手牌排序与分组
+│   ├── sfx-clips.js        # 内嵌的炸弹炮声录音
 │   ├── fx.js               # 牌型特效、结算特效与合成音效
 │   ├── ui.js               # 界面渲染与音效
 │   └── app.js              # 应用主流程
@@ -197,6 +198,7 @@ keyPassword=你的密码
 
 | 版本 | 日期 | 主要内容 |
 | --- | --- | --- |
+| 1.3.2 | 2026-12-06 | 炸弹、同花顺和天王炸换成实录炮声，去掉像鞭炮的滋滋声 |
 | 1.3.1 | 2026-12-06 | 看看牌面和大炸弹的牌看得清，炸弹音效更清脆响亮 |
 | 1.3.0 | 2026-12-06 | 过 A 仪式与整场总结、掼蛋分与段位、结算烟花、看看牌面、小屏适老化、统一图标与牌桌质感 |
 | 1.2.1 | 2026-12-05 | 大小王换成“角标 + 小丑”的新牌面，大王彩色、小王黑白 |
@@ -214,3 +216,5 @@ keyPassword=你的密码
 **姚苏洋** · 为老爸老姚研发
 
 本项目以 [GNU General Public License v3.0](LICENSE) 开源。你可以自由使用、研究和修改源码；发布修改版或衍生作品时，须依照 GPL-3.0 继续公开相应源码并保留许可证声明。
+
+炸弹炮声取自 rubberduck 的 [25 CC0 bang / firework SFX](https://opengameart.org/content/25-cc0-bang-firework-sfx)（`cannon_02`），以 CC0 公共领域方式发布。
