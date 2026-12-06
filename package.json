@@ -1,12 +1,14 @@
 {
   "name": "laoyao-guandan",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "description": "老姚掼蛋 · 单机掼蛋游戏（姚苏洋为老爸研发）",
   "author": "姚苏洋",
   "license": "GPL-3.0-only",
   "private": true,
   "main": "electron/main.js",
+  "otaShell": "1.4.0",
   "scripts": {
+    "ota": "node scripts/ota.mjs",
     "build:web": "node scripts/build-web.mjs",
     "build:win": "npm run build:web && electron-builder --win nsis portable --x64",
     "cap:add": "npx cap add android",
@@ -55,8 +57,10 @@
   },
   "devDependencies": {
     "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
     "@capacitor/cli": "^8.6.3",
     "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0"
   }

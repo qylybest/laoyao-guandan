@@ -4,7 +4,7 @@
 
 支持 **Android、Windows 和浏览器**，同一套规则与界面跨平台维护。
 
-> 当前版本：**1.3.2**　｜　[下载最新版安装包](https://github.com/qylybest/laoyao-guandan/releases/latest)　｜　[查看完整更新日志](CHANGELOG.md)
+> 当前版本：**1.4.0**　｜　[下载最新版安装包](https://github.com/qylybest/laoyao-guandan/releases/latest)　｜　[查看完整更新日志](CHANGELOG.md)
 
 ## 为什么做这个游戏
 
@@ -97,6 +97,7 @@
 
 - 游戏数据保存在设备本地，不上传个人信息。
 - 无账号、无广告、无内购、无第三方游戏服务器。
+- 只有在设置里点「检查更新」时才联网，下载新版网页文件，见[在线更新](#在线更新)。
 - 退出后保留级数、胜负、掼蛋分和历史统计。
 
 ## 平台与安装
@@ -164,6 +165,7 @@ release/windows/老姚掼蛋-<版本>-x64-免安装版.exe
 
 ```text
 ├── index.html              # 页面结构
+├── ota.json                # 在线更新清单（npm run ota 生成并签名）
 ├── css/                    # 大厅、牌桌、牌面和响应式样式
 ├── js/
 │   ├── cards.js            # 牌型与大小判断
@@ -173,10 +175,13 @@ release/windows/老姚掼蛋-<版本>-x64-免安装版.exe
 │   ├── sfx-clips.js        # 内嵌的炸弹炮声录音
 │   ├── fx.js               # 牌型特效、结算特效与合成音效
 │   ├── ui.js               # 界面渲染与音效
+│   ├── ota.js              # 在线更新：检查、验签、下载、换版本
 │   └── app.js              # 应用主流程
 ├── android/                # Capacitor Android 工程
-├── electron/               # Electron Windows 入口
-└── scripts/build-web.mjs   # 发布前把网页资源复制到 dist-web/
+├── electron/               # Electron Windows 入口，preload.js 给网页提供在线更新接口
+└── scripts/
+    ├── build-web.mjs       # 发布前把网页资源复制到 dist-web/
+    └── ota.mjs             # 生成并签名 ota.json
 ```
 
 构建时把网页资源原样复制到 `dist-web/`，再由 Electron / Capacitor 装进安装包，不做压缩和混淆。Windows 版本额外使用 Electron `asar` 封装。敏感凭据不应写入客户端。
@@ -194,10 +199,33 @@ keyPassword=你的密码
 
 同一应用后续升级必须使用相同密钥签名，请离线备份密钥和配置。
 
+## 在线更新
+
+设置底部有「检查更新」，点了才联网：先连 GitHub，连不上再换 jsDelivr 镜像。
+
+- 只更新网页文件（`index.html`、`css/`、`img/`、`js/`），只下载有变化的文件；Android 和 Windows 外壳不动。新版要求更新的安装包时，提示去 Releases 下载。
+- 清单 `ota.json` 用发布私钥签名（ECDSA P-256），每个文件再按 SHA-256 核对，有一处对不上就不装。
+- 新版先试着打开，进了大厅才算装好；没进去的话，下次打开回到原来的版本。装了新的安装包，之前下载的更新作废，用安装包自带的网页。
+- 1.4.0 起支持在线更新，更早的版本要先装一次 1.4.0 安装包。
+
+发版步骤：
+
+1. 在 `docs/releases/v<版本>.md` 写好「更新重点」，它会显示在玩家的“已更新到…”提示里。
+2. 外壳有改动（`electron/`、`android/`、Capacitor 插件）时，把 `package.json` 的 `otaShell` 改成这个版本号，老安装包会提示去下载新安装包。
+3. 运行 `npm run ota` 生成并签名 `ota.json`，和网页文件一起合进 `main`，打 `v<版本>` 标签并推送。游戏从 `main` 读清单，从标签下载文件。
+4. 清掉 jsDelivr 对清单的缓存（否则镜像最多要 12 小时才更新）：
+
+   ```bash
+   curl https://purge.jsdelivr.net/gh/qylybest/laoyao-guandan@main/ota.json
+   ```
+
+签名私钥 `ota-signing-key.pem` 放在项目根目录，不进入 Git，也可以用环境变量 `OTA_KEY` 指定路径。请离线备份：丢了只能换新密钥，所有人都要重新装一次安装包。
+
 ## 版本记录
 
 | 版本 | 日期 | 主要内容 |
 | --- | --- | --- |
+| 1.4.0 | 2026-12-06 | 设置里在线检查更新，只下载变了的网页文件，坏版本自动退回 |
 | 1.3.2 | 2026-12-06 | 炸弹、同花顺和天王炸换成实录炮声，去掉像鞭炮的滋滋声 |
 | 1.3.1 | 2026-12-06 | 看看牌面和大炸弹的牌看得清，炸弹音效更清脆响亮 |
 | 1.3.0 | 2026-12-06 | 过 A 仪式与整场总结、掼蛋分与段位、结算烟花、看看牌面、小屏适老化、统一图标与牌桌质感 |

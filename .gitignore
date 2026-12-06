@@ -9,3 +9,4 @@ android/keystore.properties
 android/*.jks
 *.log
 .DS_Store
+ota-signing-key.pem

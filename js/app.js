@@ -1084,12 +1084,14 @@ const App = (() => {
       <div class="set-row"><span>背景音乐</span>${seg('music', [[true, '开'], [false, '关']])}</div>
       <div class="set-row"><span>牌型特效</span>${seg('fx', [[true, '开'], [false, '关']])}</div>
       <div class="set-row"><span>理牌方式</span>${seg('sortMode', [['smart', '智能'], ['rank', '点数'], ['suit', '花色'], ['count', '张数']])}</div>
-      <div class="set-row"><span>记牌器</span>${seg('counter', [[true, '开'], [false, '关']])}</div></div>${SIGN}`,
+      <div class="set-row"><span>记牌器</span>${seg('counter', [[true, '开'], [false, '关']])}</div></div>
+      <div class="set-foot">${SIGN}<span class="ota"><i id="otaText"></i>${OTA.supported ? '<span class="seg"><button id="otaBtn">检查更新</button></span>' : ''}</span></div>`,
     [{ text: '保存', value: true }]));
     const box = UI.el.modalBox;
     box.querySelectorAll('.seg[data-key] button').forEach(b => {
       b.onclick = () => b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
     });
+    bindUpdate(box);
     await done;
     const on = key => box.querySelector(`.seg[data-key="${key}"] button.on`).dataset.v;
     const mode = on('sortMode');
@@ -1115,6 +1117,66 @@ const App = (() => {
     }
   }
 
+  // 检查、下载、重启都在设置落款旁的版本号这里显示：另开弹窗会把设置关掉
+  function bindUpdate(box) {
+    const text = box.querySelector('#otaText'), btn = box.querySelector('#otaBtn');
+    const show = (t, b, busy = false) => {
+      text.textContent = t;
+      if (b) btn.textContent = b;
+      btn.disabled = busy;
+    };
+    OTA.here().then(n => {
+      if (n.web) text.textContent = `版本 ${n.web}${n.pkg && n.pkg !== n.web ? `（安装包 ${n.pkg}）` : ''}`;
+    }).catch(() => {});
+    if (!btn) return;
+    const kb = n => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
+    let res = null, next = 'check';
+    const ready = v => {
+      show(`${v} 已下载好`, '重启生效');
+      next = st.round ? 'confirm' : 'restart';
+    };
+    btn.onclick = async () => {
+      try {
+        if (next === 'check') {
+          show('正在检查…', '检查更新', true);
+          res = await OTA.check();
+          const v = res.man && res.man.version;
+          if (res.state === 'offline') show('连不上更新服务器', '再试一次');
+          else if (res.state === 'latest') show(`${res.now.web} 已是最新版`, '检查更新');
+          else if (res.state === 'ready') ready(v);
+          else if (res.state === 'reinstall') {
+            show(`新版 ${v} 要重新安装`, '去下载');
+            next = 'page';
+          } else {
+            show(`有新版 ${v}（${kb(res.size)}）`, '下载更新');
+            next = 'download';
+          }
+        } else if (next === 'download') {
+          show('正在下载…', '下载中', true);
+          await OTA.download(res, f => show(`正在下载 ${Math.round(f * 100)}%`, '下载中', true));
+          ready(res.man.version);
+        } else if (next === 'confirm') {
+          show('这一局会重新发牌', '确定重启');
+          next = 'restart';
+        } else if (next === 'restart') {
+          box.querySelector('.m-btn').click();   // 先把设置存下来
+          setTimeout(() => OTA.restart().catch(() => UI.toast('没能重启，请关掉游戏再打开')), 100);
+        } else {
+          OTA.openPage();
+        }
+      } catch (e) {
+        show('更新没成功，请稍后再试', '检查更新');
+        next = 'check';
+      }
+    };
+  }
+
+  async function showUpdated(v) {
+    const { notes } = await OTA.here();
+    UI.modal(`<h2>已更新到 ${v}</h2><div class="rules"><ul>${notes.map(n => `<li>${UI.escapeHTML(n)}</li>`).join('')}</ul></div>`,
+      [{ text: '知道了', value: true }]);
+  }
+
   function init() {
     UI.init();
     load();
@@ -1125,6 +1187,7 @@ const App = (() => {
     bind();
     renderLobby();
     UI.show('lobby');
+    OTA.boot().then(v => v && showUpdated(v)).catch(() => {});
   }
 
   init();
