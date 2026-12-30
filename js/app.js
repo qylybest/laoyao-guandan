@@ -487,6 +487,8 @@ const App = (() => {
     st.tributeMoves = null;
     const settled = { ...Engine.settle(m, r), ms: Date.now() - began, auto: autoTurns * 2 > turns };
     save();
+    // 结算框已经写出升级后的级数。左上角还停在开局时的级数，看看牌面时会对不上。
+    UI.renderHud(m, r.level);
     return settled;
   }
 
