@@ -333,7 +333,7 @@ const App = (() => {
     const saved = st.savedDeal && validDeal(st.savedDeal, m) ? st.savedDeal : null;
     st.savedDeal = null;
     const r = saved ? saved.round : Engine.createRound(m);
-    if (saved) Engine.restoreFlush(r);
+    if (saved) Engine.restoreFlush(r, saved.log);
     const began = saved ? saved.began : Date.now();
     // 托管替您出了一大半牌的这一局不计掼蛋分
     let turns = saved ? saved.turns : 0;
