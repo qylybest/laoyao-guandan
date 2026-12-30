@@ -680,7 +680,7 @@ const App = (() => {
     return new Promise(resolve => {
       const p = (st.pending = { mode: 'return', resolve, timer: 0, autoTimer: 0 });
       st.sel.clear();
-      UI.showActions('return', `选一张 10 以下的牌还给${nameOf(giver)}`);
+      UI.showActions('return', `选一张 10 或以下的牌还给${nameOf(giver)}（级牌不行）`);
       drawHand();
       if (st.auto) autoAct(p);
     });
