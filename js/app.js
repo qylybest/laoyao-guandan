@@ -327,6 +327,18 @@ const App = (() => {
     }
   }
 
+  // 出完或出过牌之后，要等动画结束才轮到下一家。这时离开，存档里还停在刚出过的人。
+  function catchUpTurn(r) {
+    if (!r.lastPlay || Engine.isRoundOver(r)) return null;
+    let adv = null;
+    for (let i = 0; i < 4 && r.lastPlay; i++) {
+      if (!r.out[r.current] && !r.trick[r.current]) break;
+      adv = Engine.advance(r);
+      if (adv.trickOver) break;
+    }
+    return adv;
+  }
+
   async function playRound(token) {
     const m = st.match;
     const saved = st.savedDeal && validDeal(st.savedDeal, m) ? st.savedDeal : null;
@@ -359,6 +371,16 @@ const App = (() => {
     refreshSeats();
     drawHand({ dealing: !saved });
     save();
+    if (saved && st.tributeDone) {
+      const adv = catchUpTurn(r);
+      if (adv) {
+        if (adv.trickOver) {
+          st.trickNo++;
+          if (adv.jiefeng) st.log.push({ trick: st.trickNo, note: `${seatName(adv.leader)} 接风` });
+        }
+        save();
+      }
+    }
     if (saved) {
       if (st.tributeDone) showTrick(r);
       await UI.banner('接着打这一局', 1200);
