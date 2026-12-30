@@ -341,21 +341,23 @@ const Cards = (() => {
     return a.length > 0;
   }
 
-  // 从多个解释中挑出最合适的：能压过 target 的、炸弹优先、点数大优先
+  // 从多个解释中挑出能压过 target 的。同花顺本身就是顺子，仍按同花顺出。
+  // 万能牌既能凑成炸弹、又能凑成别的牌型时，两种都留下，让玩家自己选。
   function choosePatterns(cards, level, target) {
     const all = analyze(cards, level).filter(p => beats(p, target));
     if (!all.length) return [];
-    const bombs = all.filter(isBomb);
-    if (bombs.length) {
-      bombs.sort((a, b) => bombLevel(b) - bombLevel(a) || b.key - a.key);
-      return [bombs[0]];
-    }
+    const bombs = all.filter(isBomb).sort((a, b) => bombLevel(b) - bombLevel(a) || b.key - a.key);
     const byType = new Map();
     for (const p of all) {
+      if (isBomb(p)) continue;
       const cur = byType.get(p.type);
       if (!cur || p.key > cur.key) byType.set(p.type, p);
     }
-    return [...byType.values()];
+    const plains = [...byType.values()];
+    const flushOnly = plains.length > 0 && plains.every(p => p.type === 'straight') && bombs.every(p => p.type === 'sflush');
+    if (bombs.length && (!plains.length || flushOnly)) return [bombs[0]];
+    if (bombs.length) return [bombs[0], ...plains];
+    return plains;
   }
 
   return {
