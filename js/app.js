@@ -317,11 +317,14 @@ const App = (() => {
   }
 
   // 出完或出过牌之后，要等动画结束才轮到下一家。这时离开，存档里还停在刚出过的人。
+  // 先出牌的人这一轮里还会再跟一次。桌上还留着他先前出的牌，不能当成他已经跟过。
   function catchUpTurn(r) {
     if (!r.lastPlay || Engine.isRoundOver(r)) return null;
     let adv = null;
     for (let i = 0; i < 4 && r.lastPlay; i++) {
-      if (!r.out[r.current] && !r.trick[r.current]) break;
+      const acted = r.trick[r.current];
+      const done = r.out[r.current] || (acted && (acted.pass || r.current === r.lastPlay.player));
+      if (!done) break;
       adv = Engine.advance(r);
       if (adv.trickOver) break;
     }
