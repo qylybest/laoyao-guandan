@@ -334,7 +334,7 @@ const App = (() => {
     for (let i = 0; i < 4 && r.lastPlay; i++) {
       if (!r.out[r.current] && !r.trick[r.current]) break;
       adv = Engine.advance(r);
-      if (!adv.trickOver) break;
+      if (adv.trickOver) break;
     }
     return adv;
   }
