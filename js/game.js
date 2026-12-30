@@ -110,14 +110,17 @@ const Engine = (() => {
     return C.analyze(cards, level).find(p => p.type === 'sflush' && p.key === pattern.key && p.len === pattern.len) || pattern;
   }
 
-  function restoreFlush(round) {
+  function restoreFlush(round, log) {
     if (!round) return;
     if (round.lastPlay) round.lastPlay.pattern = flushPattern(round.lastPlay.cards, round.level, round.lastPlay.pattern);
-    if (!round.trick) return;
-    for (let p = 0; p < 4; p++) {
-      const t = round.trick[p];
-      if (t && t.cards) t.pattern = flushPattern(t.cards, round.level, t.pattern);
+    if (round.trick) {
+      for (let p = 0; p < 4; p++) {
+        const t = round.trick[p];
+        if (t && t.cards) t.pattern = flushPattern(t.cards, round.level, t.pattern);
+      }
     }
+    if (!log) return;
+    for (const e of log) if (e && e.cards) e.pattern = flushPattern(e.cards, round.level, e.pattern);
   }
 
   // 校验并规范化一手牌：返回 pattern 或 null
