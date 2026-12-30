@@ -16,6 +16,14 @@ const App = (() => {
     stats: { win: 0, lose: 0, rounds: 0, firsts: 0 },
     match: null,
     round: null,
+    savedDeal: null,
+    dealBegan: 0,
+    dealTurns: 0,
+    dealAutoTurns: 0,
+    tributeDone: false,
+    tributeMoves: null,
+    returned: 0,
+    dealLeader: null,
     token: 0,
     sel: new Set(),
     pick: new Set(),
@@ -34,6 +42,7 @@ const App = (() => {
       if (!d.ver) st.settings.counter = false;
       Object.assign(st.stats, d.stats || {});
       st.match = d.match || null;
+      st.savedDeal = st.match && validDeal(d.deal, st.match) ? d.deal : null;
     } catch (e) { /* 本地存储不可用时照常游戏 */ }
     // 1.3.0 起用掼蛋分代替星级：老存档按原来的称号折算到那一段的中间，更新后不掉段
     const s = st.stats;
@@ -43,9 +52,36 @@ const App = (() => {
     }
   }
 
+  function validDeal(deal, match) {
+    if (!deal || !deal.round || !Array.isArray(deal.round.hands) || deal.round.hands.length !== 4 || !Array.isArray(deal.round.played)) return false;
+    if (match && deal.round.level !== Engine.roundLevel(match)) return false;
+    const ids = deal.round.hands.flat().concat(deal.round.played).map(c => c && c.id);
+    return ids.length === 108 && new Set(ids).size === 108;
+  }
+
+  function currentDeal() {
+    if (st.round && st.match && !Engine.isRoundOver(st.round)) {
+      return {
+        round: st.round,
+        log: st.log,
+        trickNo: st.trickNo,
+        began: st.dealBegan,
+        turns: st.dealTurns,
+        autoTurns: st.dealAutoTurns,
+        tributeDone: !!st.tributeDone,
+        tributeMoves: st.tributeMoves,
+        returned: st.returned || 0,
+        leader: st.dealLeader,
+      };
+    }
+    return st.savedDeal;
+  }
+
   function save() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({ ver: 2, settings: st.settings, stats: st.stats, match: st.match }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        ver: 2, settings: st.settings, stats: st.stats, match: st.match, deal: currentDeal(),
+      }));
     } catch (e) { /* 忽略 */ }
   }
 
@@ -105,7 +141,7 @@ const App = (() => {
     $('lobbyPeak').textContent = s.peak > s.tier ? `最高到过${TITLES[s.peak].replace('掼蛋', '')}` : '';
     const m = st.match;
     $('progressTip').textContent = m
-      ? `比赛进行中：我方打 ${rt(m.levels[0])}　对方打 ${rt(m.levels[1])}`
+      ? (st.savedDeal ? '这一局还没打完，点继续比赛接着打' : `比赛进行中：我方打 ${rt(m.levels[0])}　对方打 ${rt(m.levels[1])}`)
       : '新比赛从 2 打起，先打过 A 的一方获胜';
     $('btnQuickText').textContent = m ? '继续比赛' : '快速开始';
     $('btnRestart').hidden = !m;
@@ -119,6 +155,7 @@ const App = (() => {
       .then(ok => {
         if (!ok) return;
         st.match = null;
+        st.savedDeal = null;
         save();
         startGame();
       });
@@ -168,6 +205,7 @@ const App = (() => {
       clearTimeout(t);
       t = setTimeout(() => { if (st.round) drawHand(); }, 120);
     });
+    window.addEventListener('pagehide', save);
   }
 
   function startGame() {
@@ -185,7 +223,9 @@ const App = (() => {
       clearTimeout(st.pending.remind);
     }
     st.pending = null;
+    if (st.round && st.match && !Engine.isRoundOver(st.round)) st.savedDeal = currentDeal();
     st.round = null;
+    save();
     setAuto(false);
     toggleSortMenu(false);
     UI.hideActions();
@@ -196,7 +236,7 @@ const App = (() => {
 
   function confirmExit() {
     pauseWhile(UI.modal(
-      '<h2>回到大厅？</h2><p class="m-sub">这一局还没打完，退出后这一局作废；<br>之前打完的局和级数会保留，下次可以接着打。</p>',
+      '<h2>回到大厅？</h2><p class="m-sub">这一局还没打完，回到大厅后会保留；<br>下次点继续比赛，可以接着打。</p>',
       [{ text: '继续打牌', value: false }, { text: '回到大厅', value: true, cls: 'gray' }])
       .then(ok => ok && gotoLobby()));
   }
@@ -277,20 +317,39 @@ const App = (() => {
       { sel: st.sel, dim, pick: st.pick, dealing: opts.dealing });
   }
 
+  function showTrick(r) {
+    UI.clearPlayed();
+    for (let p = 0; p < 4; p++) {
+      const t = r.trick[p];
+      if (!t) continue;
+      if (t.pass) UI.renderPlayed(p, { pass: true }, r.level);
+      else UI.renderPlayed(p, { cards: t.cards, pattern: t.pattern }, r.level);
+    }
+  }
+
   async function playRound(token) {
     const m = st.match;
-    const r = Engine.createRound(m);
-    const began = Date.now();
+    const saved = st.savedDeal && validDeal(st.savedDeal, m) ? st.savedDeal : null;
+    st.savedDeal = null;
+    const r = saved ? saved.round : Engine.createRound(m);
+    const began = saved ? saved.began : Date.now();
     // 托管替您出了一大半牌的这一局不计掼蛋分
-    let turns = 0;
-    let autoTurns = 0;
+    let turns = saved ? saved.turns : 0;
+    let autoTurns = saved ? saved.autoTurns : 0;
+    st.dealBegan = began;
+    st.dealTurns = turns;
+    st.dealAutoTurns = autoTurns;
+    st.tributeDone = saved ? !!saved.tributeDone : false;
+    st.tributeMoves = saved ? saved.tributeMoves : null;
+    st.returned = saved ? saved.returned || 0 : 0;
+    st.dealLeader = saved ? saved.leader : null;
     const alive = () => token === st.token;
     st.round = r;
     st.sel.clear();
     st.pick.clear();
     st.groups = [];
-    st.log = [];
-    st.trickNo = 1;
+    st.log = saved ? saved.log || [] : [];
+    st.trickNo = saved ? saved.trickNo || 1 : 1;
     if (st.settings.sortMode === 'smart') applySmart();
     UI.setupSeats(st.settings.name);
     UI.renderHud(m, r.level);
@@ -298,24 +357,32 @@ const App = (() => {
     UI.hideActions();
     UI.setTurn(-1);
     refreshSeats();
-    drawHand({ dealing: true });
-    await UI.banner(`第 ${m.roundNo + 1} 局　本局打 ${rt(r.level)}<small>红桃 ${rt(r.level)} 是万能牌（逢人配）</small>`, 2400);
-    if (!alive()) return null;
-    // 打到 A 的那一队打自己的 A：这一局双上就赢下整场，开局单独提醒一句
-    if (r.level === 14) {
-      const tries = (m.hist || []).filter(h => h.t === r.levelTeam && h.lv === 14).length;
-      const nth = tries ? `（第 ${tries + 1} 次）` : '';
-      await wait(250);
+    drawHand({ dealing: !saved });
+    save();
+    if (saved) {
+      if (st.tributeDone) showTrick(r);
+      await UI.banner('接着打这一局', 1200);
       if (!alive()) return null;
-      await UI.banner(r.levelTeam === 0
-        ? `我方冲 A${nth}！<small>这一局拿下头游和二游（双上），就赢下整场</small>`
-        : `对方冲 A${nth}，守住！<small>别让对方拿下头游和二游（双上）</small>`, 2200, r.levelTeam === 0 ? 'rush-us' : 'rush-them');
+    } else {
+      await UI.banner(`第 ${m.roundNo + 1} 局　本局打 ${rt(r.level)}<small>红桃 ${rt(r.level)} 是万能牌（逢人配）</small>`, 2400);
       if (!alive()) return null;
+      // 打到 A 的那一队打自己的 A：这一局双上就赢下整场，开局单独提醒一句
+      if (r.level === 14) {
+        const tries = (m.hist || []).filter(h => h.t === r.levelTeam && h.lv === 14).length;
+        const nth = tries ? `（第 ${tries + 1} 次）` : '';
+        await wait(250);
+        if (!alive()) return null;
+        await UI.banner(r.levelTeam === 0
+          ? `我方冲 A${nth}！<small>这一局拿下头游和二游（双上），就赢下整场</small>`
+          : `对方冲 A${nth}，守住！<small>别让对方拿下头游和二游（双上）</small>`, 2200, r.levelTeam === 0 ? 'rush-us' : 'rush-them');
+        if (!alive()) return null;
+      }
     }
 
     const leader = await tributePhase(r, m, alive);
     if (leader === null || !alive()) return null;
-    r.current = leader;
+    if (!r.played.length && !r.lastPlay) r.current = leader;
+    save();
 
     for (;;) {
       const p = r.current;
@@ -326,6 +393,8 @@ const App = (() => {
         act = await waitHumanPlay(Engine.viewFor(r, p));
         turns++;
         if (st.auto) autoTurns++;
+        st.dealTurns = turns;
+        st.dealAutoTurns = autoTurns;
       } else {
         const t0 = Date.now();
         act = AI.decide(Engine.viewFor(r, p));
@@ -388,6 +457,7 @@ const App = (() => {
       if (Engine.isRoundOver(r)) break;
 
       const adv = Engine.advance(r);
+      save();
       if (adv.trickOver) {
         st.trickNo++;
         UI.setTurn(-1);
@@ -412,7 +482,12 @@ const App = (() => {
     if (!(end.gameOver && end.winnerTeam === 0)) UI.playTune(end.winnerTeam === 0);
     await wait(rest.length ? 1200 : 400);
     if (!alive()) return null;
-    return { ...Engine.settle(m, r), ms: Date.now() - began, auto: autoTurns * 2 > turns };
+    st.savedDeal = null;
+    st.tributeDone = false;
+    st.tributeMoves = null;
+    const settled = { ...Engine.settle(m, r), ms: Date.now() - began, auto: autoTurns * 2 > turns };
+    save();
+    return settled;
   }
 
   // 电脑打出好牌自己吆喝一声；您打出来时对家夸一句
@@ -448,14 +523,25 @@ const App = (() => {
   /* ---------- 进贡 / 还贡 ---------- */
 
   async function tributePhase(r, m, alive) {
+    if (st.tributeDone) return st.dealLeader;
+    if (st.tributeMoves) return finishTribute(r, alive);
     const plan = Engine.planTribute(m, r);
     if (!plan) {
-      const leader = Math.floor(Math.random() * 4);
-      await UI.banner(`第一局，随机由 ${nameOf(leader)} 先出牌`, 1600);
-      return alive() ? leader : null;
+      if (st.dealLeader == null) st.dealLeader = Math.floor(Math.random() * 4);
+      save();
+      await UI.banner(`第一局，随机由 ${nameOf(st.dealLeader)} 先出牌`, 1600);
+      if (!alive()) return null;
+      st.tributeDone = true;
+      save();
+      return st.dealLeader;
     }
     if (plan.resist) {
-      st.log.push({ trick: 0, note: `${plan.givers.map(seatName).join('、')} 有两个大王，抗贡` });
+      if (!st.tributeMoves) {
+        st.log.push({ trick: 0, note: `${plan.givers.map(seatName).join('、')} 有两个大王，抗贡` });
+        st.tributeMoves = [];
+        st.dealLeader = plan.leader;
+        save();
+      }
       for (const g of plan.givers) {
         const jokers = r.hands[g].filter(c => c.rank === Cards.BJ);
         if (jokers.length) UI.markTribute(g, jokers, r.level, 'kang');
@@ -464,23 +550,47 @@ const App = (() => {
       await UI.banner(`抗贡！<small>${plan.givers.map(nameOf).join('、')} 手里有两个大王，不用进贡</small>`, 2600);
       if (!alive()) return null;
       await UI.banner(`由头游 ${nameOf(plan.leader)} 先出牌`, 1500);
-      return alive() ? plan.leader : null;
+      if (!alive()) return null;
+      st.tributeDone = true;
+      save();
+      return plan.leader;
     }
 
     const t = Engine.doTribute(r, plan);
-    for (const mv of t.moves) {
+    const moves = t.moves;
+    const leader = t.leader;
+    st.tributeMoves = moves;
+    st.dealLeader = leader;
+    for (const mv of moves) {
       st.log.push({ trick: 0, note: `${seatName(mv.from)} 进贡 ${cardName(mv.card)} 给 ${seatName(mv.to)}` });
+    }
+    save();
+    return finishTribute(r, alive);
+  }
+
+  async function finishTribute(r, alive) {
+    const moves = st.tributeMoves;
+    const leader = st.dealLeader;
+    if (!moves.length) {
+      await UI.banner(`由头游 ${nameOf(leader)} 先出牌`, 1500);
+      if (!alive()) return null;
+      st.tributeDone = true;
+      save();
+      return leader;
+    }
+    for (const mv of moves) {
       UI.renderPlayed(mv.from, single(mv.card), r.level, `进贡给${nameOf(mv.to)}`);
       UI.markTribute(mv.to, [mv.card], r.level, 'gong');
-      if (mv.to === HUMAN) st.pick.add(mv.card.id);
+      if (mv.to === HUMAN && st.returned === 0) st.pick.add(mv.card.id);
     }
     drawHand();
     refreshSeats();
     UI.speak('进贡');
-    await UI.banner(t.moves.map(mv => `${nameOf(mv.from)} 进贡 ${cardName(mv.card)} 给 ${nameOf(mv.to)}`).join('<br>'), 2800);
+    await UI.banner(moves.map(mv => `${nameOf(mv.from)} 进贡 ${cardName(mv.card)} 给 ${nameOf(mv.to)}`).join('<br>'), 2800);
     if (!alive()) return null;
 
-    for (const mv of t.moves) {
+    for (let i = st.returned; i < moves.length; i++) {
+      const mv = moves[i];
       let card;
       if (mv.to === HUMAN) {
         card = await waitHumanReturn(mv.from);
@@ -498,16 +608,20 @@ const App = (() => {
       UI.markTribute(mv.from, [card], r.level, 'huan');
       drawHand();
       refreshSeats();
+      st.returned = i + 1;
+      save();
       await wait(1300);
       if (!alive()) return null;
     }
-    await UI.banner(`由 ${nameOf(t.leader)} 先出牌`, 1500);
+    await UI.banner(`由 ${nameOf(leader)} 先出牌`, 1500);
     if (!alive()) return null;
     UI.clearPlayed();
     st.pick.clear();
     if (st.settings.sortMode === 'smart') applySmart();
     drawHand();
-    return t.leader;
+    st.tributeDone = true;
+    save();
+    return leader;
   }
 
   /* ---------- 真人玩家操作 ---------- */
@@ -1156,7 +1270,7 @@ const App = (() => {
           await OTA.download(res, f => show(`正在下载 ${Math.round(f * 100)}%`, '下载中', true));
           ready(res.man.version);
         } else if (next === 'confirm') {
-          show('这一局会重新发牌', '确定重启');
+          show('重启后这一局接着打', '确定重启');
           next = 'restart';
         } else if (next === 'restart') {
           box.querySelector('.m-btn').click();   // 先把设置存下来
