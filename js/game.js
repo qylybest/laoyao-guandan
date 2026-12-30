@@ -104,6 +104,22 @@ const Engine = (() => {
     };
   }
 
+  // 同花顺本身就是顺子。若按顺子记下，更大的杂色顺子也能管上，这一手就打错了。
+  function flushPattern(cards, level, pattern) {
+    if (!pattern || pattern.type !== 'straight' || !cards) return pattern;
+    return C.analyze(cards, level).find(p => p.type === 'sflush' && p.key === pattern.key && p.len === pattern.len) || pattern;
+  }
+
+  function restoreFlush(round) {
+    if (!round) return;
+    if (round.lastPlay) round.lastPlay.pattern = flushPattern(round.lastPlay.cards, round.level, round.lastPlay.pattern);
+    if (!round.trick) return;
+    for (let p = 0; p < 4; p++) {
+      const t = round.trick[p];
+      if (t && t.cards) t.pattern = flushPattern(t.cards, round.level, t.pattern);
+    }
+  }
+
   // 校验并规范化一手牌：返回 pattern 或 null
   function validate(round, p, cards, pattern) {
     if (!cards || !cards.length) return null;
@@ -114,9 +130,9 @@ const Engine = (() => {
     if (!all.length) return null;
     if (pattern) {
       const same = all.find(x => x.type === pattern.type && x.key === pattern.key && x.len === pattern.len);
-      if (same) return same;
+      if (same) return flushPattern(cards, round.level, same);
     }
-    return C.choosePatterns(cards, round.level, target)[0];
+    return flushPattern(cards, round.level, C.choosePatterns(cards, round.level, target)[0]);
   }
 
   function play(round, p, cards, pattern) {
@@ -124,6 +140,7 @@ const Engine = (() => {
     round.hands[p] = round.hands[p].filter(c => !ids.has(c.id));
     round.played.push(...cards);
     if (!round.lastPlay) round.trick = [null, null, null, null];
+    pattern = flushPattern(cards, round.level, pattern);
     round.lastPlay = { player: p, cards, pattern };
     round.trick[p] = { cards, pattern };
     let finished = false;
@@ -197,7 +214,7 @@ const Engine = (() => {
     teamOf, partnerOf, PLACE_NAME,
     newMatch, roundLevel, createRound, sortHand,
     planTribute, doTribute, canReturn, doReturn,
-    viewFor, validate, play, pass, isRoundOver, advance, outcome, settle,
+    viewFor, validate, play, pass, isRoundOver, advance, outcome, settle, restoreFlush,
   };
 })();
 
