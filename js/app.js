@@ -264,18 +264,7 @@ const App = (() => {
     for (;;) {
       const res = await playRound(token);
       if (token !== st.token || !res) return;
-      const m = st.match;
-      const rated = res.auto ? null : rate(res);
-      record(m, res, rated);
-      st.stats.rounds++;
-      if (res.winnerTeam === 0) st.stats.firsts++;
-      if (res.gameOver) {
-        if (res.winnerTeam === 0) st.stats.win++;
-        else st.stats.lose++;
-        st.match = null;
-      }
-      save();
-      const choice = await showResult(res, rated, m);
+      const choice = await showResult(res, res.rated, res.matchRef);
       if (token !== st.token) return;
       if (choice === 'lobby') return gotoLobby();
       if (!st.match) st.match = Engine.newMatch();
@@ -327,11 +316,27 @@ const App = (() => {
     }
   }
 
+  // 出完或出过牌之后，要等动画结束才轮到下一家。这时离开，存档里还停在刚出过的人。
+  // 先出牌的人这一轮里还会再跟一次。桌上还留着他先前出的牌，不能当成他已经跟过。
+  function catchUpTurn(r) {
+    if (!r.lastPlay || Engine.isRoundOver(r)) return null;
+    let adv = null;
+    for (let i = 0; i < 4 && r.lastPlay; i++) {
+      const acted = r.trick[r.current];
+      const done = r.out[r.current] || (acted && (acted.pass || r.current === r.lastPlay.player));
+      if (!done) break;
+      adv = Engine.advance(r);
+      if (adv.trickOver) break;
+    }
+    return adv;
+  }
+
   async function playRound(token) {
     const m = st.match;
     const saved = st.savedDeal && validDeal(st.savedDeal, m) ? st.savedDeal : null;
     st.savedDeal = null;
     const r = saved ? saved.round : Engine.createRound(m);
+    if (saved) Engine.restoreFlush(r, saved.log);
     const began = saved ? saved.began : Date.now();
     // 托管替您出了一大半牌的这一局不计掼蛋分
     let turns = saved ? saved.turns : 0;
@@ -359,6 +364,16 @@ const App = (() => {
     refreshSeats();
     drawHand({ dealing: !saved });
     save();
+    if (saved && st.tributeDone) {
+      const adv = catchUpTurn(r);
+      if (adv) {
+        if (adv.trickOver) {
+          st.trickNo++;
+          if (adv.jiefeng) st.log.push({ trick: st.trickNo, note: `${seatName(adv.leader)} 接风` });
+        }
+        save();
+      }
+    }
     if (saved) {
       if (st.tributeDone) showTrick(r);
       await UI.banner('接着打这一局', 1200);
@@ -480,16 +495,26 @@ const App = (() => {
     // 结算音乐马上响，摊开的牌给大家看一眼就出结算框；我方打过 A 不放这段，过 A 仪式有自己的号角
     const end = Engine.outcome(m, r);
     if (!(end.gameOver && end.winnerTeam === 0)) UI.playTune(end.winnerTeam === 0);
-    await wait(rest.length ? 1200 : 400);
-    if (!alive()) return null;
+    // 这一局已经打完。先写入级数和名次，再停一下给人看牌；这时离开，结果还在。
     st.savedDeal = null;
     st.tributeDone = false;
     st.tributeMoves = null;
     const settled = { ...Engine.settle(m, r), ms: Date.now() - began, auto: autoTurns * 2 > turns };
+    const rated = settled.auto ? null : rate(settled);
+    record(m, settled, rated);
+    st.stats.rounds++;
+    if (settled.winnerTeam === 0) st.stats.firsts++;
+    if (settled.gameOver) {
+      if (settled.winnerTeam === 0) st.stats.win++;
+      else st.stats.lose++;
+      st.match = null;
+    }
     save();
     // 结算框已经写出升级后的级数。左上角还停在开局时的级数，看看牌面时会对不上。
     UI.renderHud(m, r.level);
-    return settled;
+    await wait(rest.length ? 1200 : 400);
+    if (!alive()) return null;
+    return { ...settled, rated, matchRef: m };
   }
 
   // 电脑打出好牌自己吆喝一声；您打出来时对家夸一句
