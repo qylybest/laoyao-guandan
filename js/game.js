@@ -169,7 +169,11 @@ const Engine = (() => {
   // 这一局的名次和升级，不改动 match：结算之前就要知道这一局是不是打过 A 了
   function outcome(match, round) {
     const order = round.order.slice();
-    for (let p = 0; p < 4; p++) if (!order.includes(p)) order.push(p);
+    // 双上时这一局提前结束，剩下两家都还没出完。剩牌少的更接近出完，排在前面。
+    const rest = [];
+    for (let p = 0; p < 4; p++) if (!order.includes(p)) rest.push(p);
+    rest.sort((a, b) => round.hands[a].length - round.hands[b].length || a - b);
+    order.push(...rest);
     const first = order[0];
     const W = teamOf(first);
     const matePos = order.indexOf(partnerOf(first));
