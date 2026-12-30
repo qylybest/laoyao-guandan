@@ -264,18 +264,7 @@ const App = (() => {
     for (;;) {
       const res = await playRound(token);
       if (token !== st.token || !res) return;
-      const m = st.match;
-      const rated = res.auto ? null : rate(res);
-      record(m, res, rated);
-      st.stats.rounds++;
-      if (res.winnerTeam === 0) st.stats.firsts++;
-      if (res.gameOver) {
-        if (res.winnerTeam === 0) st.stats.win++;
-        else st.stats.lose++;
-        st.match = null;
-      }
-      save();
-      const choice = await showResult(res, rated, m);
+      const choice = await showResult(res, res.rated, res.matchRef);
       if (token !== st.token) return;
       if (choice === 'lobby') return gotoLobby();
       if (!st.match) st.match = Engine.newMatch();
@@ -502,16 +491,26 @@ const App = (() => {
     // 结算音乐马上响，摊开的牌给大家看一眼就出结算框；我方打过 A 不放这段，过 A 仪式有自己的号角
     const end = Engine.outcome(m, r);
     if (!(end.gameOver && end.winnerTeam === 0)) UI.playTune(end.winnerTeam === 0);
-    await wait(rest.length ? 1200 : 400);
-    if (!alive()) return null;
+    // 这一局已经打完。先写入级数和名次，再停一下给人看牌；这时离开，结果还在。
     st.savedDeal = null;
     st.tributeDone = false;
     st.tributeMoves = null;
     const settled = { ...Engine.settle(m, r), ms: Date.now() - began, auto: autoTurns * 2 > turns };
+    const rated = settled.auto ? null : rate(settled);
+    record(m, settled, rated);
+    st.stats.rounds++;
+    if (settled.winnerTeam === 0) st.stats.firsts++;
+    if (settled.gameOver) {
+      if (settled.winnerTeam === 0) st.stats.win++;
+      else st.stats.lose++;
+      st.match = null;
+    }
     save();
     // 结算框已经写出升级后的级数。左上角还停在开局时的级数，看看牌面时会对不上。
     UI.renderHud(m, r.level);
-    return settled;
+    await wait(rest.length ? 1200 : 400);
+    if (!alive()) return null;
+    return { ...settled, rated, matchRef: m };
   }
 
   // 电脑打出好牌自己吆喝一声；您打出来时对家夸一句
