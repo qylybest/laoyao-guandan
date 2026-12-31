@@ -809,6 +809,10 @@ img { -webkit-user-drag: none; pointer-events: none; }
 .sort-menu button small { font-size: max(1rem, 11px); font-weight: 600; color: #8a6a30; }
 .sort-menu button.on { background: var(--glass), linear-gradient(180deg, #ffe680, #ffa21f); color: #5a2600; border-color: #fff; box-shadow: 0 .2rem 0 #c46a00; }
 .sort-menu button.on small { color: #6b3800; }
+/* 屏幕很矮时，理牌菜单按手牌上方来摆会顶出屏幕，第一排按钮被切掉 */
+@media (max-height: 370px) {
+  .sort-menu { top: .4rem; bottom: auto; }
+}
 
 /* 手牌 */
 .hand {
