@@ -1173,10 +1173,20 @@ img { -webkit-user-drag: none; pointer-events: none; }
   .modal-box { padding-top: 1rem; }
   .m-buttons { margin-top: .6rem; padding-top: .6rem; }
 }
-/* 手机横屏：设置排成两列，不缩字也不用往下翻；太窄的屏幕两列放不下，仍是一列 */
+/* 手机横屏：设置排成两列，不缩字也不用往下翻 */
 @media (max-height: 500px) and (min-width: 720px) {
   .modal-box:has(.set-grid) { width: min(84rem, 96vw); }
   .set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.4rem; }
+}
+/* 更窄的横屏仍排两列。按钮收一点，名字和选项才不会把「记牌器」挤到保存按钮底下 */
+@media (max-height: 500px) and (max-width: 719px) {
+  .modal-box:has(.set-grid) { width: min(84rem, 96vw); padding-left: 1.2rem; padding-right: 1.2rem; }
+  .set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.2rem; }
+  .set-grid .set-row { gap: .4rem; }
+  .set-grid .set-row > span { white-space: nowrap; }
+  .set-grid .seg { gap: .3rem; }
+  .set-grid .seg button { min-width: max(4.6rem, 40px); padding: 0 .35rem; }
+  .set-grid .name-input { width: 9rem; }
 }
 /* 很矮的手机横屏：结算单只收紧行距、不缩字，一屏放得下。
    左边玩家和我的座位上下挨得很近：面板也收紧行距，左右两家的「思考中」挪到座位旁边
