@@ -1186,7 +1186,6 @@ img { -webkit-user-drag: none; pointer-events: none; }
   .set-grid .set-row > span { white-space: nowrap; }
   .set-grid .seg { gap: .3rem; }
   .set-grid .seg button { min-width: max(4.6rem, 40px); padding: 0 .35rem; }
-  .set-grid .name-input { width: 9rem; }
 }
 /* 很矮的手机横屏：结算单只收紧行距、不缩字，一屏放得下。
    左边玩家和我的座位上下挨得很近：面板也收紧行距，左右两家的「思考中」挪到座位旁边
