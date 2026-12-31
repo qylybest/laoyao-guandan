@@ -10,6 +10,9 @@ const UI = (() => {
   let voiceOn = true;
   let musicOn = true;
   let voice = null;
+  // 一局结束亮出的剩牌。窄屏上要按桌宽重新分行，转屏后再排一次
+  let revealState = [null, null, null, null];
+  let revealResize = 0;
 
   function init() {
     for (const id of ['lobby', 'table', 'hand', 'banner', 'toast', 'actions', 'turnTip', 'btnPass', 'btnHint', 'btnPlay',
@@ -29,6 +32,10 @@ const UI = (() => {
     }
     // 浏览器要求先有一次点击才能出声
     document.addEventListener('pointerdown', unlockAudio);
+    window.addEventListener('resize', () => {
+      clearTimeout(revealResize);
+      revealResize = setTimeout(() => { if (revealState.some(Boolean)) layoutSideReveals(); }, 120);
+    });
   }
 
   function show(screen) {
@@ -173,6 +180,7 @@ const UI = (() => {
 
   function renderPlayed(p, act, level, note) {
     const box = el.played[p];
+    box.classList.remove('reveal-tight');
     box.innerHTML = '';
     if (!act) return;
     if (act.pass) {
@@ -192,25 +200,85 @@ const UI = (() => {
     }
   }
 
-  // 一局结束时亮出没出完的牌。左右两家超过 10 张就分行，两家的牌才不会在桌子中间叠在一起
-  function revealHand(p, cards, level) {
+  // 左右剩牌一行最多几张。宽屏仍是 10 张；窄屏按桌子中间剩下的宽度算，两家的牌才不会叠在一起
+  function revealRowCap() {
+    const font = rem();
+    const cw = Math.max(3.2 * font, 34);
+    const inset = 19 * font;
+    const tableW = el.table.clientWidth || window.innerWidth;
+    const half = (tableW - inset * 2 - font * .6) / 2;
+    const cap = Math.floor((half / cw - .48) / .52 + 1e-6);
+    return Math.max(4, Math.min(10, cap));
+  }
+
+  function revealRowLen(n, cap) {
+    if (n <= cap) return n;
+    return Math.ceil(n / Math.ceil(n / cap));
+  }
+
+  function revealRowWidth(n, cap) {
+    if (!n) return 0;
+    const font = rem();
+    const cw = Math.max(3.2 * font, 34);
+    const k = revealRowLen(n, cap);
+    return cw * (.48 + .52 * k);
+  }
+
+  function paintReveal(p, cap) {
+    const saved = revealState[p];
     const box = el.played[p];
+    box.classList.remove('reveal-tight');
     box.innerHTML = '';
-    const sorted = Cards.sortCards(cards, level);
-    const per = p === 2 ? sorted.length : Math.ceil(sorted.length / Math.ceil(sorted.length / 10));
+    if (!saved) return;
+    const sorted = Cards.sortCards(saved.cards, saved.level);
+    const per = p === 2 ? sorted.length : revealRowLen(sorted.length, cap);
     for (let i = 0; i < sorted.length; i += per) {
       const wrap = document.createElement('div');
       wrap.className = 'played-cards reveal';
-      for (const c of sorted.slice(i, i + per)) wrap.appendChild(cardEl(c, level));
+      for (const c of sorted.slice(i, i + per)) wrap.appendChild(cardEl(c, saved.level));
       box.appendChild(wrap);
     }
     const lab = document.createElement('div');
     lab.className = 'played-label';
-    lab.textContent = `剩 ${cards.length} 张`;
+    lab.textContent = `剩 ${saved.cards.length} 张`;
     box.appendChild(lab);
   }
 
+  // 分行以后矮屏可能伸出屏幕。上移并叠紧各行，每张仍露出点数和花色
+  function fitRevealHeight() {
+    const tableH = el.table.clientHeight;
+    for (const p of [1, 3]) {
+      const box = el.played[p];
+      if (!box.querySelector('.reveal')) continue;
+      box.classList.remove('reveal-tight');
+      if (box.offsetTop + box.offsetHeight > tableH - 2) box.classList.add('reveal-tight');
+    }
+  }
+
+  function layoutSideReveals() {
+    const font = rem();
+    const inset = 19 * font;
+    const tableW = el.table.clientWidth || window.innerWidth;
+    const span = tableW - inset * 2 - font * .6;
+    let cap = 10;
+    const left = revealState[3], right = revealState[1];
+    if (left && right && revealRowWidth(left.cards.length, 10) + revealRowWidth(right.cards.length, 10) > span) {
+      cap = revealRowCap();
+    }
+    if (right) paintReveal(1, cap);
+    if (left) paintReveal(3, cap);
+    if (revealState[2]) paintReveal(2, 10);
+    fitRevealHeight();
+  }
+
+  // 一局结束时亮出没出完的牌。左右两家超过 10 张就分行；窄屏上两家同时亮牌时，一行再少放几张
+  function revealHand(p, cards, level) {
+    revealState[p] = { cards: cards.slice(), level };
+    layoutSideReveals();
+  }
+
   function clearPlayed() {
+    revealState = [null, null, null, null];
     for (let p = 0; p < 4; p++) renderPlayed(p, null);
   }
 
