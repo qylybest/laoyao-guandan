@@ -1195,16 +1195,34 @@ img { -webkit-user-drag: none; pointer-events: none; }
   .actions { gap: 1rem; }
   .act-btn { min-width: max(8.5rem, 92px); height: max(3.8rem, 48px); padding: 0 1.2rem; font-size: max(1.85rem, 21px); }
 }
-/* 窄屏（小手机横屏）：按钮和记牌器收窄 */
+/* 窄屏（小手机横屏）：按钮收窄 */
 @media (max-width: 720px) {
   .act-btn { min-width: max(8.5rem, 92px); }
   .actions { gap: 1.2rem; }
   .tool-btn { width: max(4.4rem, 48px); }
-  .counter { grid-template-columns: repeat(8, max(1.9rem, 23px)); margin-left: .5rem; }
-  .seat-top { left: calc(50% + 1.5rem); }
   .ins-title { font-size: 4rem; }
   .ins-side { padding-top: 4.3rem; }
   .ins-side .seal { width: 2.3rem; height: 2.3rem; font-size: .92rem; }
+}
+
+/* 手机横屏打开记牌器时，格子按 24px 排会伸进对家的座位和出的牌。
+   收窄记牌器，并把对家往右让，名字、剩牌和出的牌都还能看见 */
+@media (max-width: 820px) {
+  #table:has(#counter.show) .counter { grid-template-columns: repeat(8, max(1.7rem, 20px)); margin-left: .4rem; }
+  #table:has(#counter.show) .seat-top,
+  #table:has(#counter.show) .played-top { left: calc(50% + 4.2rem); }
+}
+/* 更窄的横屏上，对家还要再往右让一点，头像才不会被记牌器盖住 */
+@media (max-width: 660px) {
+  #table:has(#counter.show) .seat-top,
+  #table:has(#counter.show) .played-top { left: calc(50% + 5.8rem); }
+}
+/* 620 宽左右只差一点：记牌器和右上角按钮再收一点，对家才让得开 */
+@media (max-width: 630px) {
+  #table:has(#counter.show) .hud-btn { min-width: max(4.8rem, 46px); padding: 0 .55rem; }
+  #table:has(#counter.show) .counter { grid-template-columns: repeat(8, 18px); }
+  #table:has(#counter.show) .seat-top,
+  #table:has(#counter.show) .played-top { left: calc(50% + 7rem); }
 }
 
 /* 工具平时一直摆在右下角；屏幕窄了会碰到出牌按钮、矮了会压住右边玩家，才收进「工具」按钮，
