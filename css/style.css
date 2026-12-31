@@ -769,7 +769,7 @@ img { -webkit-user-drag: none; pointer-events: none; }
 
 /* 托管 */
 .auto-bar {
-  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--hand-h) * .5 - 2.4rem);
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--hand-h) + .8rem);
   display: none; align-items: center; gap: 1.2rem; z-index: 7; white-space: nowrap;
   background: var(--panel); border: .15rem solid var(--panel-line); box-shadow: var(--panel-shadow);
   border-radius: 2.4rem; padding: .5rem .6rem .5rem 1.6rem; font-size: max(1.7rem, 17px); font-weight: 800;
@@ -1216,6 +1216,8 @@ img { -webkit-user-drag: none; pointer-events: none; }
   .tools:not(.open) { right: calc(50% - max(21rem, 205px)); }
   .tools > .tool-toggle { opacity: .88; }
   .tools.open > .tool-toggle { opacity: 1; }
+  /* 窄屏上「工具」贴在出牌按钮右边。托管条比三个出牌按钮宽，不往左让就会压住它 */
+  #table.auto .auto-bar { left: calc(50% - 3.4rem); }
 }
 
 /* ============ 竖屏提示 ============ */
