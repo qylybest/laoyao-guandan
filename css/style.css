@@ -499,6 +499,11 @@ img { -webkit-user-drag: none; pointer-events: none; }
    对家亮牌那一行很长时，左右两家桌上留着的最后一手也挪下来 */
 .played-left:has(> .reveal), .played-right:has(> .reveal),
 #table:has(#played2 > .reveal) :is(.played-left, .played-right) { top: max(22%, 13rem); }
+/* 左右剩牌分行后行数太多，矮屏上会伸出屏幕：整体上移，行与行叠紧，每张仍露出点数和花色 */
+.played-left.reveal-tight,
+.played-right.reveal-tight { top: 8.8rem; gap: .1rem; }
+.played-left.reveal-tight > .played-cards.reveal + .played-cards.reveal,
+.played-right.reveal-tight > .played-cards.reveal + .played-cards.reveal { margin-top: -1.35rem; }
 @keyframes pop { from { transform: scale(.6) translateY(1rem); opacity: 0; } to { transform: none; opacity: 1; } }
 .played-label {
   position: relative; margin-top: -1.2rem;
@@ -947,6 +952,8 @@ img { -webkit-user-drag: none; pointer-events: none; }
 }
 #table.review > :not(.review-back) { pointer-events: none; }
 #table.review .hud-buttons, #table.review .tools { visibility: hidden; }
+/* 看看牌面是为了看各家没出完的牌。上一手还摆在桌子中间，会盖住这些剩牌 */
+#table.review:has(.played-cards.reveal) .played:not(:has(> .played-cards.reveal)) { visibility: hidden; }
 .modal-box {
   position: relative; width: min(56rem, 92vw); max-height: 94vh; overflow: auto;
   scrollbar-width: thin; scrollbar-color: #e2c88a transparent;
